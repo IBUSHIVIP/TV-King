@@ -1,6 +1,6 @@
 # 可可影视（Flutter 桌面客户端 · 个人自用）
 
-Flutter 单代码库，当前进度：**I4 本地数据已完成**（Windows 桌面）。
+Flutter 单代码库，当前进度：**I5 打包发布与自检已完成**（Windows 桌面，发布包由 GitHub Actions 构建）。
 
 ## 已有功能（I1）
 
@@ -37,13 +37,39 @@ Flutter 单代码库，当前进度：**I4 本地数据已完成**（Windows 桌
 - 修复：进入播放页时新播放器默认音量/倍速会把上次保存的设置冲掉（现在流监听只同步 UI，只在用户操作时写入设置）
 - 本地状态 `%APPDATA%\kekys\state.json` 现包含 `sources / history / favorites / searchHistory / settings`
 
+## I5 新增
+
+- 仓库与自动化发布：`https://github.com/IBUSHIVIP/TV-King`
+  - `.github/workflows/ci.yml`：push main / PR 自动跑 `flutter analyze` + `flutter test`
+  - `.github/workflows/windows-release.yml`：推送 `v*` 标签（或手动触发）→ 测试 → `flutter build windows --release` → 打包 `kekys-win-x64-v<版本>.zip` → 上传 artifact → 自动创建 GitHub Release 并附 zip
+  - **本地不再打包**，发布包只在 GitHub Actions 生成；本地只保留源码与测试
+- 图标与版本：新应用图标（`windows/runner/resources/app_icon.ico`，16–256 多尺寸）；`pubspec.yaml` 版本 `1.0.0+5`；exe 属性：可可影视 / 可可影视 PC 客户端 / TV-King
+- 窗口位置记忆（`lib/core/window_memory.dart`，纯 dart:ffi 调 user32.dll，无第三方插件）：`%APPDATA%\kekys\window.json` 记录位置 / 尺寸 / 是否最大化；启动恢复时按所在显示器工作区夹回；最大化等原生窗口显示后再应用
+- 出口 IP 自检（`lib/core/network_check.dart`）：启动时直连 `myip.ipip.net` 检查出口 IP；非中国大陆（含港澳台）时首页顶部红色警示并带「重新检测」按钮；检测服务不可达时灰色提示
+- 运行日志（`lib/core/app_log.dart`）：`%APPDATA%\kekys\logs\app.log`，1 MB 轮转保留 3 份；记录启动、HTTP 请求、自动选线、播放/换线、异常等
+- 首页顶栏新增「关于」：版本、出口 IP、数据目录、日志文件、仓库地址，可一键打开数据 / 日志目录
+
+## 发布流程（只走 GitHub）
+
+1. 修改 `pubspec.yaml` 的 `version`（如 `1.0.1+6`），同步 `lib/core/app_info.dart` 的 `kAppVersion` / `kAppBuild`
+2. 本地只跑检查：`flutter analyze`、`flutter test`（本地不打包）
+3. `git add -A && git commit -m "..." && git push origin main`
+4. 打标签并推送：`git tag -a v1.0.1 -m "可可影视 v1.0.1" && git push origin v1.0.1`
+5. 在 GitHub Actions 等「Windows Release」跑完，去 Releases 下载 `kekys-win-x64-v1.0.1.zip`
+
+> 当前机器直连 GitHub 不稳定，必要时给 git 命令临时加 `-c http.proxy=http://127.0.0.1:12450`（Clash 混合端口）；这只是访问 GitHub 用，运行客户端前要关掉代理。
+
 ## 目录结构
 
 ```
 lib/
-  core/site_client.dart      HTTP 客户端：findProxy=DIRECT（国内直连）、跳过证书、内存缓存
+  core/site_client.dart      HTTP 客户端：findProxy=DIRECT（国内直连）、跳过证书、内存缓存、请求日志
   core/models.dart           数据模型
   core/local_store.dart      I2–I4：线路统计/观看进度/倍速音量/搜索历史/收藏（%APPDATA%\kekys\state.json）
+  core/app_info.dart         I5：应用名 / 版本号 / 仓库地址（与 pubspec.yaml 同步）
+  core/app_log.dart          I5：日志落盘（logs\app.log，1 MB 轮转，保留 3 份）
+  core/network_check.dart    I5：出口 IP 自检（ipip.net 文本/JSON 解析、大陆/境外判定）
+  core/window_memory.dart    I5：窗口位置/尺寸/最大化记忆（dart:ffi 调 user32.dll，window.json）
   data/site_parser.dart      站点 HTML 解析（选择器集中在本文件，改版只改这里）
   data/site_repository.dart  业务入口（频道/搜索/详情/播放地址）
   ui/home_page.dart          首页（频道 Tab + 搜索 + 搜索历史 + 海报网格 + 收藏/历史入口）
@@ -56,6 +82,9 @@ tool/smoke.dart              主链路冒烟脚本（不启动 UI）
 tool/show_smoke.dart         I3：影视库筛选/翻页冒烟脚本
 test/site_parser_test.dart   解析器单元测试（5 条）
 test/local_store_test.dart   本地状态单元测试（8 条，含收藏/观看历史/线路成功率）
+test/i5_core_test.dart       I5 单元测试（11 条：IP 自检解析/判定、窗口几何、日志落盘轮转）
+.github/workflows/ci.yml               CI：analyze + test
+.github/workflows/windows-release.yml  Windows 发布：tag 触发构建 + 打包 zip + GitHub Release
 ```
 
 ## 环境与构建
@@ -72,15 +101,14 @@ $env:FLUTTER_STORAGE_BASE_URL = 'https://storage.flutter-io.cn'
 $env:Path += ';C:\src\flutter\bin'
 ```
 
-常用命令（在工程根目录执行）：
+旧版本常用命令（本地不打包，发布包一律由 GitHub Actions 产出）：
 
 ```powershell
 flutter pub get
-flutter run -d windows            # 调试运行
-flutter build windows --release   # 产物：build\windows\x64\runner\Release\kekys.exe
+flutter run -d windows            # 调试运行（需要本地调试时用）
 dart run tool/smoke.dart          # 主链路冒烟（频道/搜索/详情/m3u8）
-dart run tool/show_smoke.dart     # I3 影视库筛选/翻页冒烟
-flutter test                      # 解析器 + 本地状态单测（13 条）
+dart run tool/show_smoke.dart     # 影视库筛选/翻页冒烟
+flutter test                      # 解析器 + 本地状态 + I5 单测（24 条）
 flutter analyze
 ```
 
