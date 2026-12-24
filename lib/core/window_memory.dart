@@ -128,6 +128,9 @@ class WindowMemory {
   /// 所以要等首帧显示之后再调用 [applyPendingMaximize]。
   static bool _pendingMaximize = false;
 
+  /// 启动后前 3 秒不自动保存（此时窗口刚显示、最大化还在应用，避免把过渡状态写盘覆盖掉）。
+  static DateTime? _saveNotBefore;
+
   static File _windowFile() {
     final base =
         Platform.environment['APPDATA'] ??
@@ -217,24 +220,55 @@ class WindowMemory {
     }
   }
 
-  /// 在首帧显示之后调用：如果上次关闭时是最大化状态，把窗口最大化。
+  /// 在首帧显示之后调用：如果上次关闭时是最大化状态，等原生窗口 Show 出来后再最大化。
+  ///
+  /// 注意：原生端是在 Flutter 首帧渲染后才 `ShowWindow(SW_SHOWNORMAL)` 的，
+  /// 必须用 IsWindowVisible 等到它真正可见之后再 `ShowWindow(SW_MAXIMIZE)`，
+  /// 否则会被原生的 Show 覆盖回普通状态。
   static void applyPendingMaximize() {
     if (!Platform.isWindows || !_pendingMaximize) return;
-    _pendingMaximize = false;
-    try {
-      final api = _Win32.instance;
-      if (_hwnd == 0) _hwnd = _findHwnd();
-      if (api == null || _hwnd == 0) return;
-      api.showWindow(_hwnd, 3 /* SW_SHOWMAXIMIZED */);
-      AppLog.i('window', '已恢复最大化状态');
-    } catch (e) {
-      AppLog.w('window', '恢复最大化状态失败: $e');
+    final api = _Win32.instance;
+    if (api == null) return;
+    if (_hwnd == 0) _hwnd = _findHwnd();
+    if (_hwnd == 0) {
+      _pendingMaximize = false;
+      return;
     }
+    var tries = 0;
+    void attempt() {
+      if (!_pendingMaximize) return;
+      final h = _hwnd;
+      if (h == 0) {
+        _pendingMaximize = false;
+        return;
+      }
+      if (api.isWindowVisible(h) == 0) {
+        if (++tries > 80) {
+          _pendingMaximize = false;
+          AppLog.w('window', '等待窗口显示超时，取消恢复最大化');
+          return;
+        }
+        Timer(const Duration(milliseconds: 100), attempt);
+        return;
+      }
+      _pendingMaximize = false;
+      api.showWindow(h, 3 /* SW_SHOWMAXIMIZED */);
+      // 个别情况下原生 Show 刚结束还会把状态压回普通，250ms 后检查一次，必要时再最大化一次。
+      Timer(const Duration(milliseconds: 250), () {
+        if (Platform.isWindows && api.isZoomed(h) == 0) {
+          api.showWindow(h, 3);
+        }
+      });
+      AppLog.i('window', '已恢复最大化状态');
+    }
+
+    attempt();
   }
 
   /// 启动后调用：每 2 秒检查一次窗口位置，有变化就落盘（最多滞后 2 秒）。
   static void startAutoSave() {
     if (!Platform.isWindows || _readOnly) return;
+    _saveNotBefore = DateTime.now().add(const Duration(seconds: 3));
     _timer ??= Timer.periodic(
       const Duration(seconds: 2),
       (_) => _captureAndSave(),
@@ -251,6 +285,7 @@ class WindowMemory {
   /// 退出前立即保存一次。
   static Future<void> saveNow() async {
     if (!Platform.isWindows || _readOnly) return;
+    _saveNotBefore = null;
     _debounce?.cancel();
     _captureAndSave();
   }
@@ -264,6 +299,8 @@ class WindowMemory {
 
   static void _captureAndSave() {
     try {
+      final notBefore = _saveNotBefore;
+      if (notBefore != null && DateTime.now().isBefore(notBefore)) return;
       final api = _Win32.instance;
       if (api == null) return;
       if (_hwnd == 0) _hwnd = _findHwnd();
@@ -390,6 +427,10 @@ typedef _ShowWindowNative = Int32 Function(IntPtr hWnd, Int32 nCmdShow);
 typedef _ShowWindowDart = int Function(int hWnd, int nCmdShow);
 typedef _IsIconicNative = Int32 Function(IntPtr hWnd);
 typedef _IsIconicDart = int Function(int hWnd);
+typedef _IsWindowVisibleNative = Int32 Function(IntPtr hWnd);
+typedef _IsWindowVisibleDart = int Function(int hWnd);
+typedef _IsZoomedNative = Int32 Function(IntPtr hWnd);
+typedef _IsZoomedDart = int Function(int hWnd);
 typedef _MonitorFromRectNative =
     IntPtr Function(Pointer<_RECT> lprc, Uint32 dwFlags);
 typedef _MonitorFromRectDart = int Function(Pointer<_RECT> lprc, int dwFlags);
@@ -415,6 +456,11 @@ class _Win32 {
         'ShowWindow',
       ),
       isIconic = lib.lookupFunction<_IsIconicNative, _IsIconicDart>('IsIconic'),
+      isWindowVisible = lib
+          .lookupFunction<_IsWindowVisibleNative, _IsWindowVisibleDart>(
+            'IsWindowVisible',
+          ),
+      isZoomed = lib.lookupFunction<_IsZoomedNative, _IsZoomedDart>('IsZoomed'),
       monitorFromRect = lib
           .lookupFunction<_MonitorFromRectNative, _MonitorFromRectDart>(
             'MonitorFromRect',
@@ -443,6 +489,8 @@ class _Win32 {
   final int Function(int, int, int, int, int, int, int) setWindowPos;
   final int Function(int, int) showWindow;
   final int Function(int) isIconic;
+  final int Function(int) isWindowVisible;
+  final int Function(int) isZoomed;
   final int Function(Pointer<_RECT>, int) monitorFromRect;
   final int Function(int, Pointer<_MONITORINFO>) getMonitorInfoW;
 }
