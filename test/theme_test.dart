@@ -1,5 +1,5 @@
-import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:kekys/ui/theme.dart';
 
 void main() {
@@ -78,7 +78,7 @@ void main() {
         compact.labelMedium,
         desktop.labelMedium,
       ]) {
-        expect(style!.fontWeight!.index, greaterThanOrEqualTo(FontWeight.w400.index));
+        expect(style!.fontWeight!.value, greaterThanOrEqualTo(FontWeight.w400.value));
       }
     });
 
@@ -94,9 +94,9 @@ void main() {
     });
 
     test('网格列宽随宽度分档：窄屏卡片更窄更高', () {
-      final narrow = gridDelegateFor(380) as SliverGridDelegateWithMaxCrossAxisExtent;
-      final mid = gridDelegateFor(800) as SliverGridDelegateWithMaxCrossAxisExtent;
-      final wide = gridDelegateFor(1400) as SliverGridDelegateWithMaxCrossAxisExtent;
+      final narrow = gridDelegateFor(380);
+      final mid = gridDelegateFor(800);
+      final wide = gridDelegateFor(1400);
       expect(narrow.maxCrossAxisExtent, lessThan(mid.maxCrossAxisExtent));
       expect(mid.maxCrossAxisExtent, lessThan(wide.maxCrossAxisExtent));
       // 卡片高宽比越小，卡片越高（标题/角标在紧凑宽度下更不容易被挤压）。
