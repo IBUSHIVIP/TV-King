@@ -1,0 +1,92 @@
+name: Windows Release
+
+# 发布打包只在 GitHub Actions 上进行：
+#   - 推送 v* 标签（如 v1.0.0）：构建 → 测试 → 打包 zip → 上传 artifact → 创建 GitHub Release 并附 zip
+#   - 也可在 Actions 页面手动触发（workflow_dispatch）：只构建并上传 artifact，不创建 Release
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build-windows:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          flutter-version: '3.50.4'
+          channel: stable
+          cache: true
+
+      - name: Flutter version
+        run: flutter --version
+
+      - name: Pub get
+        run: flutter pub get
+
+      - name: Analyze
+        run: flutter analyze
+
+      - name: Test
+        run: flutter test
+
+      - name: Build Windows release
+        run: flutter build windows --release
+
+      - name: Package portable zip
+        run: |
+          $version = (Select-String -Path pubspec.yaml -Pattern '^version:\s*([^\s]+)').Matches[0].Groups[1].Value
+          $semver = $version.Split('+')[0]
+          $name = "可可影视-win-x64-v$semver.zip"
+          New-Item -ItemType Directory -Force dist | Out-Null
+          Compress-Archive -Path 'build\windows\x64\runner\Release\*' -DestinationPath "dist\$name" -CompressionLevel Optimal -Force
+          $zip = Get-Item "dist\$name"
+          "ASSET_PATH=$($zip.FullName)" >> $env:GITHUB_ENV
+          "ASSET_NAME=$($zip.Name)" >> $env:GITHUB_ENV
+          "APP_VERSION=$version" >> $env:GITHUB_ENV
+          Write-Output ("打包完成: {0}  {1:N1} MB  ({2} 个文件)" -f $zip.Name, ($zip.Length / 1MB), (Get-ChildItem 'build\windows\x64\runner\Release' -Recurse -File).Count)
+
+      - name: Upload artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: kekys-win-x64-${{ github.ref_name }}
+          path: ${{ env.ASSET_PATH }}
+          if-no-files-found: error
+          retention-days: 30
+
+      - name: Create GitHub Release
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          name: 可可影视 ${{ github.ref_name }}
+          files: ${{ env.ASSET_PATH }}
+          generate_release_notes: true
+          body: |
+            Windows x64 便携版（GitHub Actions 自动构建，版本 `${{ env.APP_VERSION }}`）。
+
+            **使用方式**：下载 zip 解压后运行 `kekys.exe`。
+
+            **注意**：站点仅对国内 IP 开放，运行前请关闭代理 / 梯子（含 TUN 模式）；客户端所有请求均直连。
+
+            **本地数据**：`%APPDATA%\kekys\`（`state.json` 收藏/历史/设置、`window.json` 窗口位置、`logs\app.log` 运行日志）。
+
+            **本轮内容（I5）**：
+            - 应用图标与版本信息（v${{ github.ref_name }}）
+            - 窗口位置 / 尺寸 / 最大化状态记忆，换显示器或分辨率变小自动夹回工作区
+            - 启动出口 IP 自检：检测到境外 IP 时在首页给出红色警示，可点「重新检测」
+            - 运行日志落盘：`logs\app.log`，超 1 MB 自动轮转，保留最近 3 份
+            - 首页新增「关于」：显示版本、出口 IP、数据/日志目录，可一键打开目录
+
+            **校验和**：构建日志见本次 Actions 运行记录。

@@ -1,0 +1,48 @@
+import 'dart:io';
+import 'dart:ui' show PlatformDispatcher;
+
+import 'package:material_ui/material_ui.dart';
+import 'package:media_kit/media_kit.dart';
+
+import 'app.dart';
+import 'core/app_info.dart';
+import 'core/app_log.dart';
+import 'core/local_store.dart';
+import 'core/window_memory.dart';
+
+/// 全局 HTTP 覆盖：海报等 `Image.network` 也走直连并跳过证书校验，
+/// 避免资源域证书问题导致图片加载失败。
+class _AppHttpOverrides extends HttpOverrides {
+  @override
+  HttpClient createHttpClient(SecurityContext? context) {
+    return super.createHttpClient(context)
+      ..connectionTimeout = const Duration(seconds: 20)
+      ..badCertificateCallback = ((certificate, host, port) => true)
+      ..findProxy = ((uri) => 'DIRECT');
+  }
+}
+
+Future<void> main() async {
+  WidgetsFlutterBinding.ensureInitialized();
+  HttpOverrides.global = _AppHttpOverrides();
+  AppLog.init();
+  AppLog.i(
+    'app',
+    '==== 启动 $kAppName ${appVersionLabel()} | '
+        '${Platform.operatingSystem} ${Platform.operatingSystemVersion} ====',
+  );
+  FlutterError.onError = (FlutterErrorDetails details) {
+    AppLog.e('flutter', details.exceptionAsString(), null, details.stack);
+    FlutterError.presentError(details);
+  };
+  PlatformDispatcher.instance.onError = (Object error, StackTrace stack) {
+    AppLog.e('dart', '$error', null, stack);
+    return true;
+  };
+  MediaKit.ensureInitialized();
+  await WindowMemory.restore();
+  final store = await LocalStore.init();
+  runApp(KekysApp(store: store));
+  WindowMemory.startAutoSave();
+  AppLog.i('app', '界面已启动');
+}
