@@ -44,5 +44,10 @@ Future<void> main() async {
   final store = await LocalStore.init();
   runApp(KekysApp(store: store));
   WindowMemory.startAutoSave();
+  // 原生窗口在 Flutter 首帧渲染后才 Show 出来，最大化要等它显示之后再应用。
+  Future<void>.delayed(
+    const Duration(milliseconds: 400),
+    WindowMemory.applyPendingMaximize,
+  );
   AppLog.i('app', '界面已启动');
 }

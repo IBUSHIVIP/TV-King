@@ -123,6 +123,11 @@ class WindowMemory {
   static int _hwnd = 0;
   static const bool _readOnly = false;
 
+  /// 启动恢复时发现上次是最大化：此时原生窗口还没被 Flutter 首帧 Show 出来，
+  /// 立刻 ShowWindow(SW_MAXIMIZE) 会被随后的 Show(SW_SHOWNORMAL) 覆盖，
+  /// 所以要等首帧显示之后再调用 [applyPendingMaximize]。
+  static bool _pendingMaximize = false;
+
   static File _windowFile() {
     final base =
         Platform.environment['APPDATA'] ??
@@ -204,13 +209,26 @@ class WindowMemory {
         fitted.height,
         0x0004 | 0x0010, // SWP_NOZORDER | SWP_NOACTIVATE
       );
-      if (fitted.maximized) {
-        api.showWindow(hwnd, 3 /* SW_SHOWMAXIMIZED */);
-      }
+      _pendingMaximize = fitted.maximized;
       _lastSaved = g;
       AppLog.i('window', '已恢复窗口位置: $fitted');
     } catch (e) {
       AppLog.w('window', '恢复窗口位置失败: $e');
+    }
+  }
+
+  /// 在首帧显示之后调用：如果上次关闭时是最大化状态，把窗口最大化。
+  static void applyPendingMaximize() {
+    if (!Platform.isWindows || !_pendingMaximize) return;
+    _pendingMaximize = false;
+    try {
+      final api = _Win32.instance;
+      if (_hwnd == 0) _hwnd = _findHwnd();
+      if (api == null || _hwnd == 0) return;
+      api.showWindow(_hwnd, 3 /* SW_SHOWMAXIMIZED */);
+      AppLog.i('window', '已恢复最大化状态');
+    } catch (e) {
+      AppLog.w('window', '恢复最大化状态失败: $e');
     }
   }
 
