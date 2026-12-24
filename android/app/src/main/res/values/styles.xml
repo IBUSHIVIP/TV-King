@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- 启动瞬间（冷启动）使用深色「熄灯放映厅」背景，和首帧主题保持一致，避免闪白。 -->
+    <style name="LaunchTheme" parent="@android:style/Theme.Black.NoTitleBar">
+        <item name="android:windowBackground">@drawable/launch_background</item>
+    </style>
+    <!-- Flutter 引擎启动后、首帧绘制前以及其后的窗口底色。 -->
+    <style name="NormalTheme" parent="@android:style/Theme.Black.NoTitleBar">
+        <item name="android:windowBackground">@color/kekys_window_bg</item>
+    </style>
+</resources>

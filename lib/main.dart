@@ -7,6 +7,7 @@ import 'package:media_kit/media_kit.dart';
 import 'app.dart';
 import 'core/app_info.dart';
 import 'core/app_log.dart';
+import 'core/app_paths.dart';
 import 'core/local_store.dart';
 import 'core/window_memory.dart';
 
@@ -25,7 +26,9 @@ class _AppHttpOverrides extends HttpOverrides {
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   HttpOverrides.global = _AppHttpOverrides();
-  AppLog.init();
+  // 先解析平台数据目录：Windows 用 %APPDATA%\kekys，Android 用应用私有目录。
+  await AppPaths.init();
+  AppLog.init(dir: AppPaths.logDir);
   AppLog.i(
     'app',
     '==== 启动 $kAppName ${appVersionLabel()} | '

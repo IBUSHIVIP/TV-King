@@ -1,6 +1,6 @@
-# 可可影视（Flutter 桌面客户端 · 个人自用）
+# 可可影视（Flutter 双端客户端 · 个人自用）
 
-Flutter 单代码库，当前进度：**I5 打包发布与自检已完成**（Windows 桌面，发布包由 GitHub Actions 构建）。
+Flutter 单代码库，当前进度：**I6 完成**（Windows 桌面 + Android，同一套代码；两个平台的发布包均由 GitHub Actions 构建，本地不打包）。
 
 ## 已有功能（I1）
 
@@ -49,13 +49,37 @@ Flutter 单代码库，当前进度：**I5 打包发布与自检已完成**（Wi
 - 运行日志（`lib/core/app_log.dart`）：`%APPDATA%\kekys\logs\app.log`，1 MB 轮转保留 3 份；记录启动、HTTP 请求、自动选线、播放/换线、异常等
 - 首页顶栏新增「关于」：版本、出口 IP、数据目录、日志文件、仓库地址，可一键打开数据 / 日志目录
 
+## I6 新增（Android 端 + apple-design 界面重构）
+
+- **Android 端**（`android/`，`applicationId com.tvking.kekys`，应用名「可可影视」，版本 `1.1.0+6`）
+  - 与 Windows 共用全部业务代码；`lib/core/app_paths.dart` 解析平台数据目录（Windows `%APPDATA%\kekys`；Android 为应用私有目录 `getApplicationSupportDirectory()`）
+  - 播放内核仍为 media_kit，Android 使用 `media_kit_libs_android_video`（ExoPlayer 后端），桌面播放逻辑不变
+  - `AndroidManifest.xml`：联网权限、`usesCleartextTraffic`（兼容 http 流）、`enableOnBackInvokedCallback`
+  - 图标：由桌面 `app_icon.png` 生成全部 mipmap 图标的传统图标 + Android 8+ 自适应图标（前景透明、背景 `#1C2131`）；深色冷启动画面（`launch_background` 深色底 + 图标，Android 12+ 启动画面同样深色，不闪白）
+  - 发布签名：`android/app/build.gradle.kts` 读取 `android/key.properties`（GitHub Actions 构建时由 Secrets 生成）；本地无该文件时自动退回 debug 签名
+  - **只在 GitHub Actions 打 Android 包**：`windows-release.yml` 新增 `build-android` job（ubuntu-latest + Java 17 + Flutter 3.50.4），产出 `kekys-android-v<版本>.apk` 并追加到同一个 GitHub Release
+- **界面按 Apple HIG 重构**（技能 `apple-design`，主张「暖琥珀放映厅」）
+  - 深浅两套语义色板（`lib/ui/theme.dart`，`ThemeMode.system` 跟随系统，不提供应用内开关）：深色像熄灯放映厅，浅色像白纸节目单；琥珀色只给主操作 / 选中 / 进度
+  - 全站文字对比度经单测锁定 ≥ 4.5:1；浅色下用深琥珀 `accentInk` 做文字 / 图标，`accent` 填充与底色 ≥ 3:1
+  - 字号层级：手机正文 15–16、最小 12；桌面 13.5、最小 11.5；避免 Light 字重
+  - 响应式：宽度 < 700 为紧凑版式——首页两行顶栏、详情页竖向头部（112×168 海报）、片库/筛选/播放页均有手机布局；桌面保持原有高密度布局；网格按 600 / 960 宽度分档
+  - 触控目标：手机 ≥ 44dp，桌面按钮 ≥ 34、文字/图标按钮 ≥ 28–32
+  - 选中态不只靠颜色：琥珀填充 + ✓ 图标 + `Semantics(selected)`；所有按钮/卡片补语义标签
+  - 尊重「减弱动效」：骨架屏在系统关闭动画时不再闪烁；播放页固定深色影厅色板并适配安全区
+  - 单测新增 `test/theme_test.dart` 11 条（对比度、主题扩展、控件高度、网格分档），`flutter test` 共 35 条全过
+
 ## 发布流程（只走 GitHub）
 
-1. 修改 `pubspec.yaml` 的 `version`（如 `1.0.1+6`），同步 `lib/core/app_info.dart` 的 `kAppVersion` / `kAppBuild`
-2. 本地只跑检查：`flutter analyze`、`flutter test`（本地不打包）
+1. 修改 `pubspec.yaml` 的 `version`（如 `1.1.1+7`），同步 `lib/core/app_info.dart` 的 `kAppVersion` / `kAppBuild`
+2. 本地只跑检查：`flutter analyze`、`flutter test`（本地不打包，Windows / Android 都不打）
 3. `git add -A && git commit -m "..." && git push origin main`
-4. 打标签并推送：`git tag -a v1.0.1 -m "可可影视 v1.0.1" && git push origin v1.0.1`
-5. 在 GitHub Actions 等「Windows Release」跑完，去 Releases 下载 `kekys-win-x64-v1.0.1.zip`
+4. 打标签并推送：`git tag -a v1.1.1 -m "可可影视 v1.1.1" && git push origin v1.1.1`
+5. 在 GitHub Actions 等「Windows & Android Release」跑完（`build-windows` → `build-android`），去 Releases 下载：
+   - Windows：`kekys-win-x64-v1.1.1.zip`
+   - Android：`kekys-android-v1.1.1.apk`
+6. Android 安装：手机允许「安装未知来源应用」后直接安装；同签名密钥下新版本可直接覆盖升级（不用卸载旧版）
+
+> 仓库 Secrets 里保存了 Android 发布签名（`ANDROID_KEYSTORE_BASE64` / `ANDROID_KEYSTORE_PASSWORD` / `ANDROID_KEY_ALIAS` / `ANDROID_KEY_PASSWORD`）。**不要删除或覆盖它们**，否则以后构建出的 APK 签名不一致，无法覆盖安装。
 
 > 当前机器直连 GitHub 不稳定，必要时给 git 命令临时加 `-c http.proxy=http://127.0.0.1:12450`（Clash 混合端口）；这只是访问 GitHub 用，运行客户端前要关掉代理。
 
@@ -70,21 +94,25 @@ lib/
   core/app_log.dart          I5：日志落盘（logs\app.log，1 MB 轮转，保留 3 份）
   core/network_check.dart    I5：出口 IP 自检（ipip.net 文本/JSON 解析、大陆/境外判定）
   core/window_memory.dart    I5：窗口位置/尺寸/最大化记忆（dart:ffi 调 user32.dll，window.json）
+  core/app_paths.dart        I6：平台数据目录（Windows %APPDATA%\kekys / Android 应用私有目录）
   data/site_parser.dart      站点 HTML 解析（选择器集中在本文件，改版只改这里）
   data/site_repository.dart  业务入口（频道/搜索/详情/播放地址）
-  ui/home_page.dart          首页（频道 Tab + 搜索 + 搜索历史 + 海报网格 + 收藏/历史入口）
+  ui/theme.dart              I6：深浅色语义色板、字号刻度、网格分档、主题构建
+  ui/home_page.dart          首页（频道 Tab + 搜索 + 搜索历史 + 海报网格 + 收藏/历史入口，双端响应式）
   ui/show_page.dart          I3：影视库筛选页（条件 chips + 网格 + 翻页）
   ui/library_page.dart       I4：我的片库（收藏 / 观看历史 / 一键续播 / 清空历史）
   ui/detail_page.dart        详情页（自动选线 + 续播横幅 + 线路成功率 + 收藏 + 线路/选集）
-  ui/player_page.dart        播放页（自动换线 + 连播 + 倍速/音量 + 断点续播 + 快捷键）
+  ui/player_page.dart        播放页（自动换线 + 连播 + 倍速/音量 + 断点续播 + 快捷键，固定深色色板）
   ui/widgets/common.dart     海报卡片、骨架屏、加载/错误/空态
+android/                     I6：Android 工程（只在 GitHub Actions 打包）
 tool/smoke.dart              主链路冒烟脚本（不启动 UI）
 tool/show_smoke.dart         I3：影视库筛选/翻页冒烟脚本
 test/site_parser_test.dart   解析器单元测试（5 条）
 test/local_store_test.dart   本地状态单元测试（8 条，含收藏/观看历史/线路成功率）
 test/i5_core_test.dart       I5 单元测试（11 条：IP 自检解析/判定、窗口几何、日志落盘轮转）
+test/theme_test.dart         I6 单元测试（11 条：深浅色对比度 ≥4.5:1、主题扩展、控件高度、网格分档）
 .github/workflows/ci.yml               CI：analyze + test
-.github/workflows/windows-release.yml  Windows 发布：tag 触发构建 + 打包 zip + GitHub Release
+.github/workflows/windows-release.yml  Windows & Android 发布：tag 触发构建 + 打包 zip/apk + GitHub Release
 ```
 
 ## 环境与构建
@@ -108,9 +136,11 @@ flutter pub get
 flutter run -d windows            # 调试运行（需要本地调试时用）
 dart run tool/smoke.dart          # 主链路冒烟（频道/搜索/详情/m3u8）
 dart run tool/show_smoke.dart     # 影视库筛选/翻页冒烟
-flutter test                      # 解析器 + 本地状态 + I5 单测（24 条）
+flutter test                      # 解析器 + 本地状态 + I5 + I6 主题单测（35 条）
 flutter analyze
 ```
+
+> Android 构建只发生在 GitHub Actions（`.github/workflows/windows-release.yml` 的 `build-android` job），本地不执行 `flutter build apk`。本机无需安装 Android SDK。
 
 ## 构建注意事项
 

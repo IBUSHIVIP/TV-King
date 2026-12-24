@@ -4,6 +4,7 @@ import '../core/local_store.dart';
 import '../core/models.dart';
 import '../data/site_repository.dart';
 import 'detail_page.dart';
+import 'theme.dart';
 import 'widgets/common.dart';
 
 /// 我的片库（I4）：收藏 + 观看历史，数据全部来自本地 `state.json`，不联网。
@@ -50,6 +51,7 @@ class _LibraryPageState extends State<LibraryPage> {
 
   Future<void> _confirmClearHistory() async {
     final total = widget.store.watchHistory.length;
+    final c = context.c;
     final ok = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
@@ -61,8 +63,14 @@ class _LibraryPageState extends State<LibraryPage> {
             child: const Text('取消'),
           ),
           FilledButton(
+            style: FilledButton.styleFrom(
+              backgroundColor: c.dangerText,
+              foregroundColor: c.isDark
+                  ? const Color(0xFF3A0B0B)
+                  : Colors.white,
+            ),
             onPressed: () => Navigator.of(ctx).pop(true),
-            child: const Text('清空'),
+            child: const Text('清空历史'),
           ),
         ],
       ),
@@ -81,7 +89,7 @@ class _LibraryPageState extends State<LibraryPage> {
         child: Column(
           children: [
             _buildTopBar(favCount, hisCount),
-            const Divider(height: 1),
+            Divider(height: 1, color: context.c.divider),
             Expanded(child: _tab == 0 ? _buildFavorites() : _buildHistory()),
           ],
         ),
@@ -89,8 +97,66 @@ class _LibraryPageState extends State<LibraryPage> {
     );
   }
 
+  List<Widget> _buildTabPills(int favCount, int hisCount) {
+    return [
+      _TabPill(
+        label: '收藏 $favCount',
+        selected: _tab == 0,
+        onTap: () => setState(() => _tab = 0),
+      ),
+      const SizedBox(width: 8),
+      _TabPill(
+        label: '观看历史 $hisCount',
+        selected: _tab == 1,
+        onTap: () => setState(() => _tab = 1),
+      ),
+    ];
+  }
+
   Widget _buildTopBar(int favCount, int hisCount) {
-    const accent = Color(0xFFFFB020);
+    final c = context.c;
+    final t = context.t;
+    final compact = isCompactWidth(context);
+    if (compact) {
+      return Padding(
+        padding: const EdgeInsets.fromLTRB(4, 6, 8, 8),
+        child: Column(
+          children: [
+            Row(
+              children: [
+                IconButton(
+                  icon: const Icon(Icons.arrow_back_rounded),
+                  tooltip: '返回',
+                  onPressed: () => Navigator.of(context).maybePop(),
+                ),
+                const SizedBox(width: 2),
+                Icon(Icons.video_library_rounded, color: c.accentInk, size: 20),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Text(
+                    '我的片库',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: t.titleMedium?.copyWith(fontSize: 19),
+                  ),
+                ),
+                if (_tab == 1 && hisCount > 0)
+                  TextButton.icon(
+                    onPressed: _confirmClearHistory,
+                    icon: const Icon(Icons.delete_sweep_outlined, size: 18),
+                    label: const Text('清空历史'),
+                  ),
+              ],
+            ),
+            const SizedBox(height: 4),
+            Padding(
+              padding: const EdgeInsets.only(left: 8),
+              child: Row(children: _buildTabPills(favCount, hisCount)),
+            ),
+          ],
+        ),
+      );
+    }
     return Padding(
       padding: const EdgeInsets.fromLTRB(8, 8, 16, 8),
       child: Row(
@@ -101,24 +167,11 @@ class _LibraryPageState extends State<LibraryPage> {
             onPressed: () => Navigator.of(context).maybePop(),
           ),
           const SizedBox(width: 4),
-          const Icon(Icons.video_library_rounded, color: accent, size: 20),
+          Icon(Icons.video_library_rounded, color: c.accentInk, size: 20),
           const SizedBox(width: 8),
-          const Text(
-            '我的片库',
-            style: TextStyle(fontSize: 18, fontWeight: FontWeight.w700),
-          ),
+          Text('我的片库', style: t.titleLarge?.copyWith(fontSize: 18)),
           const SizedBox(width: 22),
-          _TabPill(
-            label: '收藏 $favCount',
-            selected: _tab == 0,
-            onTap: () => setState(() => _tab = 0),
-          ),
-          const SizedBox(width: 8),
-          _TabPill(
-            label: '观看历史 $hisCount',
-            selected: _tab == 1,
-            onTap: () => setState(() => _tab = 1),
-          ),
+          ..._buildTabPills(favCount, hisCount),
           const Spacer(),
           if (_tab == 1 && hisCount > 0)
             TextButton.icon(
@@ -134,55 +187,63 @@ class _LibraryPageState extends State<LibraryPage> {
   Widget _buildFavorites() {
     final favs = widget.store.favorites;
     if (favs.isEmpty) {
-      return const EmptyView(text: '还没有收藏的影片\n在影片详情页点右上角「收藏」即可加入');
+      return const EmptyView(
+        text: '还没有收藏的影片\n在影片详情页点右上角「收藏」即可加入',
+      );
     }
-    return Scrollbar(
-      child: GridView.builder(
-        padding: const EdgeInsets.fromLTRB(24, 18, 24, 28),
-        gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(
-          maxCrossAxisExtent: 176,
-          childAspectRatio: 0.56,
-          crossAxisSpacing: 16,
-          mainAxisSpacing: 18,
-        ),
-        itemCount: favs.length,
-        itemBuilder: (context, index) {
-          final f = favs[index];
-          return Stack(
-            children: [
-              VideoCardTile(
-                card: VideoCard(
-                  id: f.id,
-                  title: f.title,
-                  cover: f.cover,
-                  meta: f.meta,
+    final compact = isCompactWidth(context);
+    return LayoutBuilder(
+      builder: (context, constraints) => Scrollbar(
+        child: GridView.builder(
+          padding: KekysSpace.grid(context),
+          gridDelegate: gridDelegateFor(constraints.maxWidth),
+          itemCount: favs.length,
+          itemBuilder: (context, index) {
+            final f = favs[index];
+            return Stack(
+              children: [
+                VideoCardTile(
+                  card: VideoCard(
+                    id: f.id,
+                    title: f.title,
+                    cover: f.cover,
+                    meta: f.meta,
+                  ),
+                  onTap: () => _openDetail(f.id, fallbackTitle: f.title),
                 ),
-                onTap: () => _openDetail(f.id, fallbackTitle: f.title),
-              ),
-              Positioned(
-                right: 4,
-                top: 4,
-                child: Tooltip(
-                  message: '取消收藏',
-                  child: Material(
-                    color: Colors.black.withValues(alpha: 0.62),
-                    shape: const CircleBorder(),
-                    child: InkWell(
-                      customBorder: const CircleBorder(),
-                      onTap: () {
-                        setState(() => widget.store.removeFavorite(f.id));
-                      },
-                      child: const Padding(
-                        padding: EdgeInsets.all(5),
-                        child: Icon(Icons.close_rounded, size: 16),
+                Positioned(
+                  right: 2,
+                  top: 2,
+                  child: Semantics(
+                    button: true,
+                    label: '取消收藏 ${f.title}',
+                    child: Tooltip(
+                      message: '取消收藏',
+                      child: Material(
+                        color: Colors.black.withValues(alpha: 0.72),
+                        shape: const CircleBorder(),
+                        child: InkWell(
+                          customBorder: const CircleBorder(),
+                          onTap: () {
+                            setState(() => widget.store.removeFavorite(f.id));
+                          },
+                          child: Padding(
+                            padding: EdgeInsets.all(compact ? 9 : 7),
+                            child: Icon(
+                              Icons.close_rounded,
+                              size: compact ? 18 : 16,
+                              color: Colors.white,
+                            ),
+                          ),
+                        ),
                       ),
                     ),
                   ),
                 ),
-              ),
-            ],
-          );
-        },
+              ],
+            );
+          },
+        ),
       ),
     );
   }
@@ -192,13 +253,22 @@ class _LibraryPageState extends State<LibraryPage> {
     if (entries.isEmpty) {
       return const EmptyView(text: '还没有观看记录\n播放任意影片后会自动记录到这里');
     }
+    final compact = isCompactWidth(context);
+    final horizontal = KekysSpace.page(context);
     return Scrollbar(
       child: ListView.separated(
-        padding: const EdgeInsets.fromLTRB(24, 14, 24, 28),
+        padding: EdgeInsets.fromLTRB(
+          horizontal,
+          compact ? 10 : 14,
+          horizontal,
+          compact ? 20 : 28,
+        ),
         itemCount: entries.length,
-        separatorBuilder: (_, _) => const Divider(height: 1, color: Color(0xFF20242D)),
+        separatorBuilder: (_, _) =>
+            Divider(height: 1, color: context.c.divider),
         itemBuilder: (context, index) => _HistoryTile(
           entry: entries[index],
+          compact: compact,
           onOpen: (autoResume) => _openDetail(
             entries[index].videoId,
             fallbackTitle: entries[index].record.title,
@@ -226,22 +296,35 @@ class _TabPill extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    const accent = Color(0xFFFFB020);
-    return InkWell(
-      borderRadius: BorderRadius.circular(8),
-      onTap: onTap,
-      child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 7),
-        decoration: BoxDecoration(
-          color: selected ? accent : const Color(0xFF1A1E26),
-          borderRadius: BorderRadius.circular(8),
-        ),
-        child: Text(
-          label,
-          style: TextStyle(
-            fontSize: 13.5,
-            fontWeight: selected ? FontWeight.w600 : FontWeight.w400,
-            color: selected ? Colors.black : Colors.white70,
+    final c = context.c;
+    final t = context.t;
+    final compact = isCompactWidth(context);
+    return Semantics(
+      button: true,
+      selected: selected,
+      label: label,
+      child: InkWell(
+        borderRadius: BorderRadius.circular(KekysSpace.radiusControl),
+        onTap: onTap,
+        child: Container(
+          constraints: BoxConstraints(minHeight: compact ? 40 : 34),
+          alignment: Alignment.center,
+          padding: EdgeInsets.symmetric(
+            horizontal: compact ? 14 : 14,
+            vertical: compact ? 8 : 7,
+          ),
+          decoration: BoxDecoration(
+            color: selected ? c.accent : c.surfaceRaised,
+            borderRadius: BorderRadius.circular(KekysSpace.radiusControl),
+            border: Border.all(color: selected ? c.accent : c.border),
+          ),
+          child: Text(
+            label,
+            style: t.labelMedium?.copyWith(
+              fontSize: compact ? 14.5 : 13.5,
+              fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
+              color: selected ? c.onAccent : c.textSecondary,
+            ),
           ),
         ),
       ),
@@ -252,17 +335,20 @@ class _TabPill extends StatelessWidget {
 class _HistoryTile extends StatelessWidget {
   const _HistoryTile({
     required this.entry,
+    required this.compact,
     required this.onOpen,
     required this.onRemove,
   });
 
   final WatchHistoryEntry entry;
+  final bool compact;
   final void Function(bool autoResume) onOpen;
   final VoidCallback onRemove;
 
   @override
   Widget build(BuildContext context) {
-    const accent = Color(0xFFFFB020);
+    final c = context.c;
+    final t = context.t;
     final rec = entry.record;
     final progress = rec.durationMs > 0
         ? (rec.positionMs / rec.durationMs).clamp(0.0, 1.0)
@@ -270,20 +356,94 @@ class _HistoryTile extends StatelessWidget {
     final progressText = rec.durationMs > 0
         ? '看到 ${formatPlaybackTime(rec.positionMs)} / ${formatPlaybackTime(rec.durationMs)}'
         : '看到 ${formatPlaybackTime(rec.positionMs)}';
+    final poster = ClipRRect(
+      borderRadius: BorderRadius.circular(8),
+      child: SizedBox(
+        width: compact ? 68 : 80,
+        height: compact ? 102 : 120,
+        child: PosterImage(url: rec.cover),
+      ),
+    );
+    final titleStyle = t.titleSmall?.copyWith(fontSize: compact ? 15.5 : 16);
+    final metaText =
+        '${rec.sourceName} · 第 ${rec.episodeIndex + 1} 集 · $progressText';
+    final progressBar = ClipRRect(
+      borderRadius: BorderRadius.circular(3),
+      child: LinearProgressIndicator(
+        value: progress,
+        minHeight: 4,
+        backgroundColor: c.progressTrack,
+      ),
+    );
+    final timeText = '上次观看：${_timeAgo(rec.updatedAt)}';
+
+    if (compact) {
+      return Padding(
+        padding: const EdgeInsets.symmetric(vertical: 12),
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            InkWell(
+              borderRadius: BorderRadius.circular(8),
+              onTap: () => onOpen(false),
+              child: poster,
+            ),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  InkWell(
+                    onTap: () => onOpen(false),
+                    child: Text(
+                      rec.title,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: titleStyle,
+                    ),
+                  ),
+                  const SizedBox(height: 4),
+                  Text(
+                    metaText,
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    style: t.bodySmall?.copyWith(color: c.textSecondary),
+                  ),
+                  const SizedBox(height: 8),
+                  progressBar,
+                  const SizedBox(height: 6),
+                  Text(timeText, style: t.bodySmall),
+                  const SizedBox(height: 8),
+                  Row(
+                    children: [
+                      FilledButton.icon(
+                        onPressed: () => onOpen(true),
+                        icon: const Icon(Icons.play_arrow_rounded, size: 18),
+                        label: const Text('继续观看'),
+                      ),
+                      const Spacer(),
+                      IconButton(
+                        tooltip: '删除这条记录',
+                        icon: const Icon(Icons.close_rounded, size: 20),
+                        onPressed: onRemove,
+                      ),
+                    ],
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
+      );
+    }
+
     return InkWell(
       onTap: () => onOpen(false),
       child: Padding(
         padding: const EdgeInsets.symmetric(vertical: 12),
         child: Row(
           children: [
-            ClipRRect(
-              borderRadius: BorderRadius.circular(8),
-              child: SizedBox(
-                width: 80,
-                height: 120,
-                child: PosterImage(url: rec.cover),
-              ),
-            ),
+            poster,
             const SizedBox(width: 16),
             Expanded(
               child: Column(
@@ -293,39 +453,19 @@ class _HistoryTile extends StatelessWidget {
                     rec.title,
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(
-                      fontSize: 16,
-                      fontWeight: FontWeight.w600,
-                    ),
+                    style: titleStyle,
                   ),
                   const SizedBox(height: 6),
                   Text(
-                    '${rec.sourceName} · 第 ${rec.episodeIndex + 1} 集 · $progressText',
+                    metaText,
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
-                    style: TextStyle(
-                      fontSize: 12.5,
-                      color: Colors.white.withValues(alpha: 0.55),
-                    ),
+                    style: t.bodySmall?.copyWith(color: c.textSecondary),
                   ),
                   const SizedBox(height: 10),
-                  ClipRRect(
-                    borderRadius: BorderRadius.circular(3),
-                    child: LinearProgressIndicator(
-                      value: progress,
-                      minHeight: 4,
-                      backgroundColor: const Color(0xFF1C2029),
-                      valueColor: const AlwaysStoppedAnimation<Color>(accent),
-                    ),
-                  ),
+                  progressBar,
                   const SizedBox(height: 8),
-                  Text(
-                    '上次观看：${_timeAgo(rec.updatedAt)}',
-                    style: TextStyle(
-                      fontSize: 11.5,
-                      color: Colors.white.withValues(alpha: 0.38),
-                    ),
-                  ),
+                  Text(timeText, style: t.bodySmall),
                 ],
               ),
             ),

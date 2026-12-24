@@ -1,7 +1,7 @@
-name: Windows Release
+name: Windows & Android Release
 
-# 发布打包只在 GitHub Actions 上进行：
-#   - 推送 v* 标签（如 v1.0.0）：构建 → 测试 → 打包 zip → 上传 artifact → 创建 GitHub Release 并附 zip
+# 发布打包只在 GitHub Actions 上进行（本地不打包）：
+#   - 推送 v* 标签（如 v1.1.0）：构建 → 测试 → 打包 Windows zip / Android apk → 上传 artifact → 创建 GitHub Release 并附两个平台的产物
 #   - 也可在 Actions 页面手动触发（workflow_dispatch）：只构建并上传 artifact，不创建 Release
 on:
   push:
@@ -75,19 +75,112 @@ jobs:
           files: ${{ env.ASSET_PATH }}
           generate_release_notes: true
           body: |
-            Windows x64 便携版（GitHub Actions 自动构建，版本 `${{ env.APP_VERSION }}`）。
+            可可影视 ${{ github.ref_name }}：Windows x64 便携版 + Android 通用版（均由 GitHub Actions 自动构建，版本 `${{ env.APP_VERSION }}`）。
 
-            **使用方式**：下载 zip 解压后运行 `kekys.exe`。
+            **Windows 使用方式**：下载 `kekys-win-x64-v*.zip` 解压后运行 `kekys.exe`。
+
+            **Android 使用方式**：下载 `kekys-android-v*.apk`，在手机上允许「安装未知来源应用」后安装（签名密钥固定后，后续版本可直接覆盖升级）。
 
             **注意**：站点仅对国内 IP 开放，运行前请关闭代理 / 梯子（含 TUN 模式）；客户端所有请求均直连。
 
-            **本地数据**：`%APPDATA%\kekys\`（`state.json` 收藏/历史/设置、`window.json` 窗口位置、`logs\app.log` 运行日志）。
+            **本地数据**：
+            - Windows：`%APPDATA%\kekys\`（`state.json` 收藏/历史/设置、`window.json` 窗口位置、`logs\app.log` 运行日志）
+            - Android：应用私有数据目录（关于弹窗内可查看具体路径）
 
-            **本轮内容（I5）**：
-            - 应用图标与版本信息（${{ github.ref_name }}）
-            - 窗口位置 / 尺寸 / 最大化状态记忆，换显示器或分辨率变小自动夹回工作区
-            - 启动出口 IP 自检：检测到境外 IP 时在首页给出红色警示，可点「重新检测」
-            - 运行日志落盘：`logs\app.log`，超 1 MB 自动轮转，保留最近 3 份
-            - 首页新增「关于」：显示版本、出口 IP、数据/日志目录，可一键打开目录
+            **本轮内容（I6）**：
+            - 新增 Android 端（同一套 Flutter 代码库，`com.tvking.kekys`），与 Windows 同标签一起发布
+            - 界面按 Apple HIG 重构：深浅色自动跟随系统、「暖琥珀放映厅」语义色板、全站文字对比度 ≥ 4.5:1
+            - 响应式布局：手机（< 700dp）上下两行顶栏 / 紧凑海报卡 / 44dp 触控目标；桌面保持高密度 28dp+ 控件
+            - 选中态不再只靠颜色（琥珀底 + ✓ 标记 + 语义标签），网格 / 筛选 / 选集 / 历史全部适配手机宽度
+            - 尊重系统「减弱动效」：骨架屏不再闪烁；播放页固定深色影厅色板并适配安全区
+            - Android：应用名「可可影视」、自适应图标、深色冷启动画面、发布签名（GitHub Secrets）
 
             **校验和**：构建日志见本次 Actions 运行记录。
+
+  build-android:
+    # 依赖 build-windows：保证 tag 推送时 Release 已经由上一个 job 创建好，这里只追加 APK 资产。
+    needs: build-windows
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Java 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Setup Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          flutter-version: '3.50.4'
+          channel: stable
+          cache: true
+
+      - name: Flutter version
+        run: flutter --version
+
+      - name: Pub get
+        run: flutter pub get
+
+      - name: Configure release signing
+        env:
+          KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          if [ -n "$KEYSTORE_BASE64" ]; then
+            echo "$KEYSTORE_BASE64" | base64 -d > android/app/upload-keystore.jks
+            cat > android/key.properties <<EOF
+          storePassword=$KEYSTORE_PASSWORD
+          keyPassword=$KEY_PASSWORD
+          keyAlias=$KEY_ALIAS
+          storeFile=upload-keystore.jks
+          EOF
+            echo "已写入发布签名配置（android/key.properties）"
+          else
+            echo "::warning::未配置 ANDROID_KEYSTORE_BASE64，本次 APK 将使用 debug 签名，不能覆盖升级正式版"
+          fi
+
+      - name: Build Android release APK
+        run: flutter build apk --release
+
+      - name: Package APK
+        run: |
+          VERSION=$(grep -E '^version:' pubspec.yaml | awk '{print $2}')
+          SEMVER=${VERSION%%+*}
+          ASSET="kekys-android-v${SEMVER}.apk"
+          mkdir -p dist
+          cp build/app/outputs/flutter-apk/app-release.apk "dist/${ASSET}"
+          ls -lh "dist/${ASSET}"
+          echo "APK_ASSET=dist/${ASSET}" >> "$GITHUB_ENV"
+          echo "APK_NAME=${ASSET}" >> "$GITHUB_ENV"
+          echo "APP_VERSION=${VERSION}" >> "$GITHUB_ENV"
+          # 打印签名证书指纹，方便确认正式签名已生效
+          if [ -f android/key.properties ]; then
+            BT=$(ls -d "$ANDROID_HOME"/build-tools/* 2>/dev/null | sort -V | tail -1)
+            if [ -n "$BT" ] && [ -x "$BT/apksigner" ]; then
+              "$BT/apksigner" verify --print-certs "dist/${ASSET}" | head -5 || true
+            fi
+          fi
+
+      - name: Upload artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: kekys-android-${{ github.ref_name }}
+          path: ${{ env.APK_ASSET }}
+          if-no-files-found: error
+          retention-days: 30
+
+      - name: Attach APK to GitHub Release
+        if: startsWith(github.ref, 'refs/tags/v')
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          gh release upload "${GITHUB_REF_NAME}" "${{ env.APK_ASSET }}" --clobber

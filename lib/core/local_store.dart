@@ -3,8 +3,10 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'app_log.dart';
+import 'app_paths.dart';
 
-/// 本地持久化（默认 `%APPDATA%\kekys\state.json`）：
+/// 本地持久化（数据目录下 `state.json`，Windows 位于 `%APPDATA%\kekys\state.json`，
+/// Android 位于应用私有目录 `files/state.json`）：
 /// - `sources`：每部片每条线路的播放成功/失败记录（用于默认选线与自动换线排序、成功率统计）
 /// - `history`：每部片上次播放到的线路 / 集数 / 进度（用于续播、观看历史列表）
 /// - `favorites`：收藏的影片（I4）
@@ -20,14 +22,13 @@ class LocalStore {
   /// 观看历史最多保留的条数（超出后丢掉最久没看的）。
   static const int maxWatchHistory = 100;
 
-  /// [dir] 仅用于测试注入；默认取 `%APPDATA%`。
+  /// [dir] 仅用于测试注入；默认取 [AppPaths.dataDir]。
   static Future<LocalStore> init({String? dir}) async {
-    final base = dir ??
-        Platform.environment['APPDATA'] ??
-        Platform.environment['HOME'] ??
-        Directory.current.path;
+    final base = dir ?? AppPaths.dataDir;
     final sep = Platform.pathSeparator;
-    final file = File('$base${sep}kekys${sep}state.json');
+    final file = dir == null
+        ? File(AppPaths.stateFile)
+        : File('$base${sep}kekys${sep}state.json');
     Map<String, dynamic> data = <String, dynamic>{};
     try {
       if (await file.exists()) {

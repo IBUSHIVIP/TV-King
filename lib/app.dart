@@ -1,21 +1,18 @@
 import 'dart:ui' show AppExitResponse;
 
+import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'core/app_log.dart';
 import 'core/local_store.dart';
 import 'core/window_memory.dart';
 import 'ui/home_page.dart';
+import 'ui/theme.dart';
 
 class KekysApp extends StatefulWidget {
   const KekysApp({super.key, required this.store});
 
   final LocalStore store;
-
-  static const Color bg = Color(0xFF0E1014);
-  static const Color surface = Color(0xFF161A21);
-  static const Color surfaceHigh = Color(0xFF1C2029);
-  static const Color accent = Color(0xFFFFB020);
 
   @override
   State<KekysApp> createState() => _KekysAppState();
@@ -30,7 +27,7 @@ class _KekysAppState extends State<KekysApp> with WidgetsBindingObserver {
     WidgetsBinding.instance.addObserver(this);
     _lifecycle = AppLifecycleListener(
       onExitRequested: () async {
-        // 关闭窗口前把窗口位置 / 尺寸立刻落盘（I5）。
+        // 关闭窗口前把窗口位置 / 尺寸立刻落盘（仅 Windows 生效）。
         await WindowMemory.saveNow();
         AppLog.i('app', '正常退出');
         return AppExitResponse.exit;
@@ -53,39 +50,29 @@ class _KekysAppState extends State<KekysApp> with WidgetsBindingObserver {
 
   @override
   Widget build(BuildContext context) {
-    final scheme = ColorScheme.fromSeed(
-      seedColor: KekysApp.accent,
-      brightness: Brightness.dark,
-    ).copyWith(primary: KekysApp.accent, surface: KekysApp.surface);
-
     return MaterialApp(
       title: '可可影视',
       debugShowCheckedModeBanner: false,
-      theme: ThemeData(
-        brightness: Brightness.dark,
-        colorScheme: scheme,
-        scaffoldBackgroundColor: KekysApp.bg,
-        canvasColor: KekysApp.bg,
-        cardColor: KekysApp.surface,
-        dividerColor: const Color(0xFF20242D),
-        appBarTheme: const AppBarTheme(
-          backgroundColor: KekysApp.bg,
-          surfaceTintColor: Colors.transparent,
-          elevation: 0,
-          scrolledUnderElevation: 0,
-        ),
-        filledButtonTheme: FilledButtonThemeData(
-          style: FilledButton.styleFrom(
-            backgroundColor: KekysApp.accent,
-            foregroundColor: Colors.black,
-            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
-          ),
-        ),
-        textTheme: const TextTheme(
-          bodyMedium: TextStyle(fontSize: 14, height: 1.5),
-        ),
-      ),
+      theme: KekysTheme.light(),
+      darkTheme: KekysTheme.dark(),
+      themeMode: ThemeMode.system,
       home: HomePage(store: widget.store),
+      builder: (context, child) {
+        // 按系统外观（深/浅）与窗口宽度实时选择色板与字号刻度：
+        // 不提供应用内深浅切换，遵循系统的外观设置（Apple HIG: Color / Dark Mode）。
+        final mq = MediaQuery.of(context);
+        final dark = mq.platformBrightness == Brightness.dark;
+        final palette = dark ? KekysPalette.dark : KekysPalette.light;
+        final compact = mq.size.width < 700;
+        final theme = KekysTheme.build(palette: palette, compact: compact);
+        return AnnotatedRegion<SystemUiOverlayStyle>(
+          value: systemUiStyleFor(palette),
+          child: Theme(
+            data: theme,
+            child: child ?? const SizedBox.shrink(),
+          ),
+        );
+      },
     );
   }
 }

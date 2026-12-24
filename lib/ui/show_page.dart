@@ -4,6 +4,7 @@ import '../core/local_store.dart';
 import '../core/models.dart';
 import '../data/site_repository.dart';
 import 'detail_page.dart';
+import 'theme.dart';
 import 'widgets/common.dart';
 
 /// 影视库：筛选（类型 / 地区 / 语言 / 年份 / 排序）+ 分页。
@@ -83,14 +84,17 @@ class _FilterPageState extends State<FilterPage> {
 
   @override
   Widget build(BuildContext context) {
+    final compact = isCompactWidth(context);
+    final hasData = _data != null;
     return Scaffold(
       body: SafeArea(
         child: Column(
           children: [
             _buildTopBar(),
-            const Divider(height: 1),
-            if (_data != null) _buildFilters(_data!.filters),
-            if (_loading && _data != null)
+            Divider(height: 1, color: context.c.divider),
+            if (hasData) _buildFilters(_data!.filters),
+            if (hasData && !compact) _buildPagerBar(_data!),
+            if (_loading && hasData)
               const LinearProgressIndicator(minHeight: 2),
             Expanded(child: _buildBody()),
           ],
@@ -100,9 +104,11 @@ class _FilterPageState extends State<FilterPage> {
   }
 
   Widget _buildTopBar() {
-    const accent = Color(0xFFFFB020);
+    final c = context.c;
+    final t = context.t;
+    final compact = isCompactWidth(context);
     return Padding(
-      padding: const EdgeInsets.fromLTRB(8, 8, 24, 8),
+      padding: EdgeInsets.fromLTRB(8, compact ? 6 : 8, 16, compact ? 6 : 8),
       child: Row(
         children: [
           IconButton(
@@ -110,30 +116,36 @@ class _FilterPageState extends State<FilterPage> {
             tooltip: '返回',
             onPressed: () => Navigator.of(context).maybePop(),
           ),
-          const SizedBox(width: 4),
-          const Icon(Icons.tune_rounded, color: accent, size: 20),
+          const SizedBox(width: 2),
+          Icon(Icons.tune_rounded, color: c.accentInk, size: 20),
           const SizedBox(width: 8),
-          Text(
-            '影视库 · ${widget.channelName}',
-            style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w700),
-          ),
-          const Spacer(),
-          Text(
-            '点选条件筛选，底部翻页',
-            style: TextStyle(
-              fontSize: 12.5,
-              color: Colors.white.withValues(alpha: 0.4),
+          Expanded(
+            child: Text(
+              '影视库 · ${widget.channelName}',
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: t.titleMedium?.copyWith(
+                fontSize: compact ? 19 : 18,
+              ),
             ),
           ),
+          if (!compact)
+            Text(
+              '点选条件即时筛选',
+              style: t.bodySmall?.copyWith(color: c.textTertiary),
+            ),
         ],
       ),
     );
   }
 
   Widget _buildFilters(List<FilterGroup> groups) {
+    final c = context.c;
+    final t = context.t;
+    final compact = isCompactWidth(context);
+    final horizontal = KekysSpace.page(context);
     return Container(
-      color: const Color(0xFF0E1014),
-      padding: const EdgeInsets.fromLTRB(24, 8, 24, 10),
+      padding: EdgeInsets.fromLTRB(horizontal, 8, horizontal, 10),
       child: Column(
         children: [
           for (final group in groups)
@@ -142,12 +154,12 @@ class _FilterPageState extends State<FilterPage> {
               child: Row(
                 children: [
                   SizedBox(
-                    width: 52,
+                    width: compact ? 44 : 52,
                     child: Text(
-                      '${group.label}:',
-                      style: TextStyle(
-                        fontSize: 13,
-                        color: Colors.white.withValues(alpha: 0.55),
+                      group.label,
+                      style: t.bodySmall?.copyWith(
+                        fontSize: compact ? 13 : 13,
+                        color: c.textTertiary,
                       ),
                     ),
                   ),
@@ -167,8 +179,6 @@ class _FilterPageState extends State<FilterPage> {
                                 },
                               ),
                             ),
-                          if (group.options.any((o) => o.active))
-                            const SizedBox(width: 58),
                         ],
                       ),
                     ),
@@ -177,6 +187,50 @@ class _FilterPageState extends State<FilterPage> {
               ),
             ),
         ],
+      ),
+    );
+  }
+
+  Widget _buildPager(ShowPage data, {bool compact = false}) {
+    return Row(
+      mainAxisAlignment: MainAxisAlignment.center,
+      children: [
+        OutlinedButton.icon(
+          onPressed: (!_loading && data.prevUrl != null)
+              ? () => _load(data.prevUrl!)
+              : null,
+          icon: const Icon(Icons.chevron_left_rounded, size: 20),
+          label: const Text('上一页'),
+        ),
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 16),
+          child: Text(
+            '第 ${data.page} 页',
+            style: context.t.labelMedium?.copyWith(
+              color: context.c.textSecondary,
+              fontWeight: FontWeight.w600,
+            ),
+          ),
+        ),
+        OutlinedButton.icon(
+          onPressed: (!_loading && data.nextUrl != null)
+              ? () => _load(data.nextUrl!)
+              : null,
+          icon: const Icon(Icons.chevron_right_rounded, size: 20),
+          iconAlignment: IconAlignment.end,
+          label: const Text('下一页'),
+        ),
+      ],
+    );
+  }
+
+  /// 桌面端分页条放在网格上方（Apple HIG：不要把关键控件放在窗口最底部，窗口底边可能被遮挡）。
+  Widget _buildPagerBar(ShowPage data) {
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(24, 4, 24, 6),
+      child: Align(
+        alignment: Alignment.centerRight,
+        child: _buildPager(data),
       ),
     );
   }
@@ -202,66 +256,35 @@ class _FilterPageState extends State<FilterPage> {
     if (data.items.isEmpty) {
       return const EmptyView(text: '该筛选条件下暂无影片');
     }
+    final compact = isCompactWidth(context);
     return Column(
       children: [
         Expanded(
-          child: Scrollbar(
-            controller: _scroll,
-            child: GridView.builder(
+          child: LayoutBuilder(
+            builder: (context, constraints) => Scrollbar(
               controller: _scroll,
-              padding: const EdgeInsets.fromLTRB(24, 18, 24, 20),
-              gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(
-                maxCrossAxisExtent: 176,
-                childAspectRatio: 0.56,
-                crossAxisSpacing: 16,
-                mainAxisSpacing: 18,
+              child: GridView.builder(
+                controller: _scroll,
+                padding: KekysSpace.grid(context),
+                gridDelegate: gridDelegateFor(constraints.maxWidth),
+                itemCount: data.items.length,
+                itemBuilder: (context, index) {
+                  final card = data.items[index];
+                  return VideoCardTile(
+                    card: card,
+                    onTap: () => _openDetail(card),
+                  );
+                },
               ),
-              itemCount: data.items.length,
-              itemBuilder: (context, index) {
-                final card = data.items[index];
-                return VideoCardTile(
-                  card: card,
-                  onTap: () => _openDetail(card),
-                );
-              },
             ),
           ),
         ),
-        Container(
-          padding: const EdgeInsets.symmetric(vertical: 10),
-          color: const Color(0xFF0E1014),
-          child: Row(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              OutlinedButton.icon(
-                onPressed: (!_loading && data.prevUrl != null)
-                    ? () => _load(data.prevUrl!)
-                    : null,
-                icon: const Icon(Icons.chevron_left_rounded, size: 20),
-                label: const Text('上一页'),
-              ),
-              Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 18),
-                child: Text(
-                  '第 ${data.page} 页',
-                  style: const TextStyle(
-                    fontSize: 13.5,
-                    fontWeight: FontWeight.w600,
-                    color: Colors.white70,
-                  ),
-                ),
-              ),
-              OutlinedButton.icon(
-                onPressed: (!_loading && data.nextUrl != null)
-                    ? () => _load(data.nextUrl!)
-                    : null,
-                icon: const Icon(Icons.chevron_right_rounded, size: 20),
-                iconAlignment: IconAlignment.end,
-                label: const Text('下一页'),
-              ),
-            ],
+        // 手机端分页条放在底部，拇指更容易够到。
+        if (compact)
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 6, 16, 10),
+            child: _buildPager(data, compact: true),
           ),
-        ),
       ],
     );
   }
@@ -280,23 +303,44 @@ class _FilterChip extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    const accent = Color(0xFFFFB020);
-    return InkWell(
-      borderRadius: BorderRadius.circular(6),
-      onTap: onTap,
-      child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 5),
-        decoration: BoxDecoration(
-          color: active ? accent : const Color(0xFF1A1E26),
-          borderRadius: BorderRadius.circular(6),
-        ),
-        child: Text(
-          label,
-          style: TextStyle(
-            fontSize: 13,
-            height: 1.2,
-            fontWeight: active ? FontWeight.w600 : FontWeight.w400,
-            color: active ? Colors.black : Colors.white70,
+    final c = context.c;
+    final t = context.t;
+    final compact = isCompactWidth(context);
+    return Semantics(
+      button: true,
+      selected: active,
+      label: label,
+      child: InkWell(
+        borderRadius: BorderRadius.circular(8),
+        onTap: onTap,
+        child: Container(
+          constraints: BoxConstraints(minHeight: compact ? 40 : 30),
+          alignment: Alignment.center,
+          padding: EdgeInsets.symmetric(
+            horizontal: 11,
+            vertical: compact ? 8 : 5,
+          ),
+          decoration: BoxDecoration(
+            color: active ? c.accent : c.surfaceRaised,
+            borderRadius: BorderRadius.circular(8),
+            border: Border.all(color: active ? c.accent : c.border),
+          ),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              if (active) ...[
+                Icon(Icons.check_rounded, size: 14, color: c.onAccent),
+                const SizedBox(width: 3),
+              ],
+              Text(
+                label,
+                style: t.labelMedium?.copyWith(
+                  fontSize: compact ? 14 : 13,
+                  fontWeight: active ? FontWeight.w600 : FontWeight.w400,
+                  color: active ? c.onAccent : c.textSecondary,
+                ),
+              ),
+            ],
           ),
         ),
       ),

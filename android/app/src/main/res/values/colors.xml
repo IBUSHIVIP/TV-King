@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- 与 Flutter 深色色板 bg #0E1014 对齐：冷启动第一帧就是深色，不闪白。 -->
+    <color name="kekys_window_bg">#0E1014</color>
+    <!-- 与桌面/安卓应用图标的底色一致（自适应图标背景层）。 -->
+    <color name="ic_launcher_background">#1C2131</color>
+</resources>

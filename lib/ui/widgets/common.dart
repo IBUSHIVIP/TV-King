@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../core/models.dart';
 import '../../core/site_client.dart';
+import '../theme.dart';
 
 /// 海报图片：空地址/失败/加载中都显示占位底图。
 class PosterImage extends StatelessWidget {
@@ -11,7 +12,7 @@ class PosterImage extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    if (url.isEmpty) return _placeholder();
+    if (url.isEmpty) return _placeholder(context);
     return Image.network(
       url,
       fit: BoxFit.cover,
@@ -19,18 +20,21 @@ class PosterImage extends StatelessWidget {
         'User-Agent': SiteClient.userAgent,
         'Referer': 'https://103.51.147.112:51120/',
       },
-      errorBuilder: (_, _, _) => _placeholder(),
+      errorBuilder: (context, _, _) => _placeholder(context),
       loadingBuilder: (context, child, progress) {
         if (progress == null) return child;
         return Stack(
           fit: StackFit.expand,
           children: [
-            _placeholder(),
-            const Center(
+            _placeholder(context),
+            Center(
               child: SizedBox(
                 width: 18,
                 height: 18,
-                child: CircularProgressIndicator(strokeWidth: 2),
+                child: CircularProgressIndicator(
+                  strokeWidth: 2,
+                  color: context.c.accent,
+                ),
               ),
             ),
           ],
@@ -39,11 +43,12 @@ class PosterImage extends StatelessWidget {
     );
   }
 
-  Widget _placeholder() {
+  Widget _placeholder(BuildContext context) {
+    final c = context.c;
     return Container(
-      color: const Color(0xFF1C2029),
+      color: c.surfaceRaised,
       alignment: Alignment.center,
-      child: const Icon(Icons.movie_outlined, color: Colors.white24, size: 34),
+      child: Icon(Icons.movie_outlined, color: c.textTertiary, size: 34),
     );
   }
 }
@@ -57,81 +62,91 @@ class VideoCardTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final c = context.c;
+    final t = context.t;
+    final compact = isCompactWidth(context);
     final meta = (card.meta != null && card.meta!.isNotEmpty)
         ? card.meta!
         : (card.category ?? '');
-    return InkWell(
-      borderRadius: BorderRadius.circular(10),
-      onTap: onTap,
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          AspectRatio(
-            aspectRatio: 2 / 3,
-            child: ClipRRect(
-              borderRadius: BorderRadius.circular(10),
-              child: Stack(
-                fit: StackFit.expand,
-                children: [
-                  PosterImage(url: card.cover),
-                  if (card.note.isNotEmpty)
-                    Positioned(
-                      right: 6,
-                      bottom: 6,
-                      child: Container(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 6,
-                          vertical: 2,
-                        ),
-                        decoration: BoxDecoration(
-                          color: Colors.black.withValues(alpha: 0.72),
-                          borderRadius: BorderRadius.circular(4),
-                        ),
-                        child: Text(
-                          card.note,
-                          style: const TextStyle(
-                            fontSize: 11,
-                            height: 1.15,
-                            color: Colors.white,
+    final label = [
+      card.title,
+      if (meta.isNotEmpty) meta,
+      if (card.note.isNotEmpty) card.note,
+    ].join('，');
+    return Semantics(
+      button: true,
+      label: label,
+      child: InkWell(
+        borderRadius: BorderRadius.circular(KekysSpace.radiusCard),
+        onTap: onTap,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            AspectRatio(
+              aspectRatio: 2 / 3,
+              child: ClipRRect(
+                borderRadius: BorderRadius.circular(KekysSpace.radiusCard),
+                child: Stack(
+                  fit: StackFit.expand,
+                  children: [
+                    PosterImage(url: card.cover),
+                    if (card.note.isNotEmpty)
+                      Positioned(
+                        right: 6,
+                        bottom: 6,
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 6,
+                            vertical: 2,
+                          ),
+                          decoration: BoxDecoration(
+                            color: Colors.black.withValues(alpha: 0.78),
+                            borderRadius: BorderRadius.circular(6),
+                          ),
+                          child: Text(
+                            card.note,
+                            style: TextStyle(
+                              fontSize: compact ? 12 : 11.5,
+                              height: 1.2,
+                              fontWeight: FontWeight.w600,
+                              color: Colors.white,
+                            ),
                           ),
                         ),
                       ),
-                    ),
-                ],
-              ),
-            ),
-          ),
-          const SizedBox(height: 7),
-          Text(
-            card.title,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: TextStyle(
-              fontSize: 13.5,
-              fontWeight: FontWeight.w500,
-              color: Colors.white.withValues(alpha: 0.92),
-            ),
-          ),
-          if (meta.isNotEmpty)
-            Padding(
-              padding: const EdgeInsets.only(top: 2),
-              child: Text(
-                meta,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: TextStyle(
-                  fontSize: 11.5,
-                  color: Colors.white.withValues(alpha: 0.45),
+                  ],
                 ),
               ),
             ),
-        ],
+            SizedBox(height: compact ? 6 : 7),
+            Text(
+              card.title,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: t.titleSmall?.copyWith(fontSize: compact ? 14.5 : 13.5),
+            ),
+            if (meta.isNotEmpty)
+              Padding(
+                padding: const EdgeInsets.only(top: 2),
+                child: Text(
+                  meta,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: t.bodySmall?.copyWith(
+                    fontSize: compact ? 12.5 : 11.5,
+                    color: c.textTertiary,
+                  ),
+                ),
+              ),
+          ],
+        ),
       ),
     );
   }
 }
 
 /// 加载中的骨架屏网格：保持与影片网格相同的排版，加载完成时页面不跳动。
+/// 系统开启「减弱动态效果」时不闪烁，只显示静态占位。
 class SkeletonGrid extends StatefulWidget {
   const SkeletonGrid({super.key});
 
@@ -144,7 +159,19 @@ class _SkeletonGridState extends State<SkeletonGrid>
   late final AnimationController _controller = AnimationController(
     vsync: this,
     duration: const Duration(milliseconds: 850),
-  )..repeat(reverse: true);
+  );
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final reduceMotion = MediaQuery.disableAnimationsOf(context);
+    if (reduceMotion) {
+      if (_controller.isAnimating) _controller.stop();
+      _controller.value = 1.0;
+    } else if (!_controller.isAnimating) {
+      _controller.repeat(reverse: true);
+    }
+  }
 
   @override
   void dispose() {
@@ -154,21 +181,17 @@ class _SkeletonGridState extends State<SkeletonGrid>
 
   @override
   Widget build(BuildContext context) {
+    final c = context.c;
+    final reduceMotion = MediaQuery.disableAnimationsOf(context);
     final box = BoxDecoration(
-      color: const Color(0xFF1C2029),
-      borderRadius: BorderRadius.circular(8),
+      color: c.surfaceRaised,
+      borderRadius: BorderRadius.circular(10),
     );
-    return FadeTransition(
-      opacity: Tween<double>(begin: 0.45, end: 1.0).animate(_controller),
-      child: GridView.builder(
+    final grid = LayoutBuilder(
+      builder: (context, constraints) => GridView.builder(
         physics: const NeverScrollableScrollPhysics(),
-        padding: const EdgeInsets.fromLTRB(24, 18, 24, 28),
-        gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(
-          maxCrossAxisExtent: 176,
-          childAspectRatio: 0.56,
-          crossAxisSpacing: 16,
-          mainAxisSpacing: 18,
-        ),
+        padding: KekysSpace.grid(context),
+        gridDelegate: gridDelegateFor(constraints.maxWidth),
         itemCount: 24,
         itemBuilder: (_, _) => Column(
           crossAxisAlignment: CrossAxisAlignment.start,
@@ -176,16 +199,31 @@ class _SkeletonGridState extends State<SkeletonGrid>
             AspectRatio(
               aspectRatio: 2 / 3,
               child: DecoratedBox(
-                decoration: box.copyWith(borderRadius: BorderRadius.circular(10)),
+                decoration: box.copyWith(
+                  borderRadius: BorderRadius.circular(KekysSpace.radiusCard),
+                ),
               ),
             ),
-            const SizedBox(height: 9),
-            SizedBox(width: 104, height: 11, child: DecoratedBox(decoration: box)),
+            const SizedBox(height: 8),
+            SizedBox(
+              width: 104,
+              height: 11,
+              child: DecoratedBox(decoration: box),
+            ),
             const SizedBox(height: 6),
-            SizedBox(width: 64, height: 9, child: DecoratedBox(decoration: box)),
+            SizedBox(
+              width: 64,
+              height: 9,
+              child: DecoratedBox(decoration: box),
+            ),
           ],
         ),
       ),
+    );
+    if (reduceMotion) return grid;
+    return FadeTransition(
+      opacity: Tween<double>(begin: 0.5, end: 1.0).animate(_controller),
+      child: grid,
     );
   }
 }
@@ -198,20 +236,23 @@ class LoadingView extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Center(
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          const SizedBox(
-            width: 26,
-            height: 26,
-            child: CircularProgressIndicator(strokeWidth: 2.4),
+      child: Semantics(
+        liveRegion: true,
+        label: text,
+        child: ExcludeSemantics(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              const SizedBox(
+                width: 28,
+                height: 28,
+                child: CircularProgressIndicator(strokeWidth: 2.4),
+              ),
+              const SizedBox(height: 14),
+              Text(text, style: context.t.bodyMedium),
+            ],
           ),
-          const SizedBox(height: 14),
-          Text(
-            text,
-            style: TextStyle(color: Colors.white.withValues(alpha: 0.6), fontSize: 13),
-          ),
-        ],
+        ),
       ),
     );
   }
@@ -233,7 +274,8 @@ class ErrorView extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final amber = Theme.of(context).colorScheme.primary;
+    final c = context.c;
+    final t = context.t;
     return Center(
       child: ConstrainedBox(
         constraints: const BoxConstraints(maxWidth: 520),
@@ -242,30 +284,30 @@ class ErrorView extends StatelessWidget {
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              Icon(Icons.error_outline_rounded, size: 42, color: amber),
+              Icon(Icons.error_outline_rounded, size: 42, color: c.accentInk),
               const SizedBox(height: 12),
               Text(
                 message,
                 textAlign: TextAlign.center,
-                style: TextStyle(
-                  fontSize: 14,
-                  height: 1.6,
-                  color: Colors.white.withValues(alpha: 0.8),
+                style: t.bodyMedium?.copyWith(color: c.textPrimary),
+              ),
+              if ((onRetry != null) || extra != null) ...[
+                const SizedBox(height: 18),
+                Wrap(
+                  spacing: 12,
+                  runSpacing: 10,
+                  alignment: WrapAlignment.center,
+                  children: [
+                    if (onRetry != null)
+                      FilledButton.icon(
+                        onPressed: onRetry,
+                        icon: const Icon(Icons.refresh_rounded, size: 18),
+                        label: Text(retryLabel),
+                      ),
+                    ?extra,
+                  ],
                 ),
-              ),
-              const SizedBox(height: 18),
-              Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  if (onRetry != null)
-                    FilledButton.icon(
-                      onPressed: onRetry,
-                      icon: const Icon(Icons.refresh_rounded, size: 18),
-                      label: Text(retryLabel),
-                    ),
-                  if (extra != null) ...[const SizedBox(width: 12), extra!],
-                ],
-              ),
+              ],
             ],
           ),
         ),
@@ -281,17 +323,22 @@ class EmptyView extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final c = context.c;
     return Center(
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          const Icon(Icons.inbox_outlined, size: 44, color: Colors.white24),
-          const SizedBox(height: 10),
-          Text(
-            text,
-            style: TextStyle(color: Colors.white.withValues(alpha: 0.55), fontSize: 14),
-          ),
-        ],
+      child: Padding(
+        padding: const EdgeInsets.all(24),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(Icons.inbox_outlined, size: 44, color: c.textTertiary),
+            const SizedBox(height: 10),
+            Text(
+              text,
+              textAlign: TextAlign.center,
+              style: context.t.bodyMedium,
+            ),
+          ],
+        ),
       ),
     );
   }

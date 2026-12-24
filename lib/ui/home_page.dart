@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../core/app_info.dart';
 import '../core/app_log.dart';
+import '../core/app_paths.dart';
 import '../core/local_store.dart';
 import '../core/models.dart';
 import '../core/network_check.dart';
@@ -11,6 +12,7 @@ import '../data/site_repository.dart';
 import 'detail_page.dart';
 import 'library_page.dart';
 import 'show_page.dart';
+import 'theme.dart';
 import 'widgets/common.dart';
 
 class HomePage extends StatefulWidget {
@@ -188,13 +190,7 @@ class _HomePageState extends State<HomePage> {
         });
   }
 
-  String get _dataDir {
-    final base =
-        Platform.environment['APPDATA'] ??
-        Platform.environment['HOME'] ??
-        Directory.current.path;
-    return '$base${Platform.pathSeparator}kekys';
-  }
+  String get _dataDir => AppPaths.dataDir;
 
   Future<void> _openFolder(String dir) async {
     if (!Platform.isWindows) return;
@@ -211,88 +207,94 @@ class _HomePageState extends State<HomePage> {
     final egressText = egress == null
         ? '检测中…'
         : (egress.ip.isEmpty
-            ? '未知（${egress.message}）'
-            : '${egress.ip}（${egress.location}）');
-    final labelStyle = TextStyle(
-      fontSize: 12.5,
-      color: Colors.white.withValues(alpha: 0.45),
-    );
-    final valueStyle = TextStyle(
-      fontSize: 12.5,
-      height: 1.5,
-      color: Colors.white.withValues(alpha: 0.85),
-    );
+              ? '未知（${egress.message}）'
+              : '${egress.ip}（${egress.location}）');
+    final isWindows = Platform.isWindows;
+    final platformText = isWindows ? 'Flutter Windows 桌面端' : 'Flutter Android 端';
     showDialog<void>(
       context: context,
-      builder: (ctx) => AlertDialog(
-        backgroundColor: const Color(0xFF161A21),
-        title: const Row(
-          children: [
-            Icon(Icons.live_tv_rounded, color: Color(0xFFFFB020), size: 24),
-            SizedBox(width: 8),
-            Text('关于 可可影视', style: TextStyle(fontSize: 17)),
-          ],
-        ),
-        content: SizedBox(
-          width: 500,
-          child: SingleChildScrollView(
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  '$kAppName PC 客户端  ${appVersionLabel()}',
-                  style: const TextStyle(
-                    fontSize: 15,
-                    fontWeight: FontWeight.w600,
+      builder: (ctx) {
+        final c = ctx.c;
+        final t = ctx.t;
+        final labelStyle = t.labelSmall?.copyWith(color: c.textTertiary);
+        final valueStyle = t.bodySmall?.copyWith(
+          color: c.textPrimary,
+          height: 1.5,
+        );
+        return AlertDialog(
+          title: Row(
+            children: [
+              Icon(Icons.live_tv_rounded, color: c.accentInk, size: 24),
+              const SizedBox(width: 8),
+              Expanded(child: Text('关于 可可影视')),
+            ],
+          ),
+          content: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 500),
+            child: SingleChildScrollView(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    '$kAppName  ${appVersionLabel()}',
+                    style: t.titleSmall?.copyWith(fontSize: 15),
                   ),
-                ),
-                const SizedBox(height: 6),
-                Text('Flutter Windows 桌面端 · 国内 IP 直连 · 仅供个人学习与自用', style: labelStyle),
-                const SizedBox(height: 16),
-                Text('出口 IP', style: labelStyle),
-                SelectableText(egressText, style: valueStyle),
-                const SizedBox(height: 8),
-                Text('数据目录（收藏 / 历史 / 窗口位置）', style: labelStyle),
-                SelectableText(_dataDir, style: valueStyle),
-                const SizedBox(height: 8),
-                Text('日志文件（1 MB 轮转，保留最近 3 份）', style: labelStyle),
-                SelectableText(
-                  AppLog.filePath.isEmpty ? AppLog.defaultLogDir() : AppLog.filePath,
-                  style: valueStyle,
-                ),
-                const SizedBox(height: 8),
-                Text('项目仓库', style: labelStyle),
-                SelectableText(kAppRepoUrl, style: valueStyle),
-              ],
+                  const SizedBox(height: 6),
+                  Text(
+                    '$platformText · 国内 IP 直连 · 仅供个人学习与自用',
+                    style: t.bodySmall?.copyWith(color: c.textSecondary),
+                  ),
+                  const SizedBox(height: 16),
+                  Text('出口 IP', style: labelStyle),
+                  SelectableText(egressText, style: valueStyle),
+                  const SizedBox(height: 10),
+                  Text('数据目录（收藏 / 历史 / 设置）', style: labelStyle),
+                  SelectableText(_dataDir, style: valueStyle),
+                  const SizedBox(height: 10),
+                  Text('日志文件（1 MB 轮转，保留最近 3 份）', style: labelStyle),
+                  SelectableText(
+                    AppLog.filePath.isEmpty
+                        ? '${AppLog.defaultLogDir()}${Platform.pathSeparator}app.log'
+                        : AppLog.filePath,
+                    style: valueStyle,
+                  ),
+                  const SizedBox(height: 10),
+                  Text('项目仓库', style: labelStyle),
+                  SelectableText(kAppRepoUrl, style: valueStyle),
+                ],
+              ),
             ),
           ),
-        ),
-        actions: [
-          if (Platform.isWindows)
-            TextButton(
-              onPressed: () {
-                final dir = AppLog.dirPath.isEmpty ? AppLog.defaultLogDir() : AppLog.dirPath;
-                _openFolder(dir);
-              },
-              child: const Text('打开日志目录'),
+          actions: [
+            if (isWindows)
+              TextButton(
+                onPressed: () {
+                  final dir = AppLog.dirPath.isEmpty
+                      ? AppLog.defaultLogDir()
+                      : AppLog.dirPath;
+                  _openFolder(dir);
+                },
+                child: const Text('打开日志目录'),
+              ),
+            if (isWindows)
+              TextButton(
+                onPressed: () => _openFolder(_dataDir),
+                child: const Text('打开数据目录'),
+              ),
+            FilledButton(
+              onPressed: () => Navigator.of(ctx).pop(),
+              child: const Text('关闭'),
             ),
-          if (Platform.isWindows)
-            TextButton(
-              onPressed: () => _openFolder(_dataDir),
-              child: const Text('打开数据目录'),
-            ),
-          FilledButton(
-            onPressed: () => Navigator.of(ctx).pop(),
-            child: const Text('关闭'),
-          ),
-        ],
-      ),
+          ],
+        );
+      },
     );
   }
 
   @override
   Widget build(BuildContext context) {
+    final horizontal = KekysSpace.page(context);
     return Scaffold(
       body: SafeArea(
         child: Column(
@@ -307,7 +309,7 @@ class _HomePageState extends State<HomePage> {
             if (_showSearch) _buildSearchSummary(),
             if (!_showSearch && widget.store.searchHistory.isNotEmpty)
               _buildHistoryBar(),
-            const Divider(height: 1),
+            Divider(height: 1, color: context.c.divider, indent: horizontal),
             Expanded(child: _buildBody()),
           ],
         ),
@@ -316,24 +318,22 @@ class _HomePageState extends State<HomePage> {
   }
 
   Widget _buildHistoryBar() {
+    final c = context.c;
+    final t = context.t;
+    final compact = isCompactWidth(context);
     final history = widget.store.searchHistory;
     return Padding(
-      padding: const EdgeInsets.fromLTRB(24, 0, 12, 8),
+      padding: EdgeInsets.fromLTRB(
+        KekysSpace.page(context),
+        0,
+        compact ? 8 : 12,
+        8,
+      ),
       child: Row(
         children: [
-          Icon(
-            Icons.history_rounded,
-            size: 16,
-            color: Colors.white.withValues(alpha: 0.4),
-          ),
+          Icon(Icons.history_rounded, size: 16, color: c.textTertiary),
           const SizedBox(width: 6),
-          Text(
-            '最近搜索',
-            style: TextStyle(
-              fontSize: 12.5,
-              color: Colors.white.withValues(alpha: 0.5),
-            ),
-          ),
+          Text('最近搜索', style: t.bodySmall?.copyWith(color: c.textSecondary)),
           const SizedBox(width: 10),
           Expanded(
             child: SingleChildScrollView(
@@ -362,26 +362,121 @@ class _HomePageState extends State<HomePage> {
             onPressed: () {
               setState(() => widget.store.clearSearchHistory());
             },
-            child: const Text('清空', style: TextStyle(fontSize: 12.5)),
+            child: const Text('清空'),
           ),
         ],
       ),
     );
   }
 
+  Widget _searchField({required bool compact}) {
+    final c = context.c;
+    final t = context.t;
+    return TextField(
+      controller: _searchController,
+      textInputAction: TextInputAction.search,
+      onSubmitted: _runSearch,
+      style: t.bodyMedium?.copyWith(
+        color: c.textPrimary,
+        fontSize: compact ? 15 : 13.5,
+      ),
+      decoration: InputDecoration(
+        hintText: '搜索影片、演员…',
+        prefixIcon: const Icon(Icons.search_rounded, size: 20),
+        prefixIconConstraints: BoxConstraints(
+          minWidth: compact ? 44 : 38,
+          minHeight: compact ? 44 : 36,
+        ),
+        contentPadding: EdgeInsets.symmetric(vertical: 0, horizontal: 12),
+      ),
+    );
+  }
+
   Widget _buildTopBar() {
-    const accent = Color(0xFFFFB020);
+    final compact = isCompactWidth(context);
+    return compact ? _buildCompactTopBar() : _buildWideTopBar();
+  }
+
+  Widget _buildCompactTopBar() {
+    final c = context.c;
+    final t = context.t;
     return Padding(
-      padding: const EdgeInsets.fromLTRB(24, 14, 24, 12),
+      padding: const EdgeInsets.fromLTRB(16, 8, 8, 4),
+      child: Column(
+        children: [
+          Row(
+            children: [
+              Icon(Icons.live_tv_rounded, color: c.accentInk, size: 24),
+              const SizedBox(width: 6),
+              Text('可可影视', style: t.titleLarge?.copyWith(fontSize: 20)),
+              const SizedBox(width: 10),
+              Expanded(
+                child: SizedBox(height: 44, child: _searchField(compact: true)),
+              ),
+              IconButton(
+                tooltip: '关于',
+                onPressed: _openAbout,
+                icon: const Icon(Icons.info_outline_rounded, size: 22),
+              ),
+            ],
+          ),
+          const SizedBox(height: 2),
+          Row(
+            children: [
+              Expanded(
+                child: SingleChildScrollView(
+                  scrollDirection: Axis.horizontal,
+                  child: Row(
+                    children: [
+                      for (final entry in SiteRepository.channels.entries)
+                        Padding(
+                          padding: const EdgeInsets.only(right: 6),
+                          child: _ChannelTab(
+                            label: entry.value,
+                            selected: !_showSearch && _channelId == entry.key,
+                            onTap: () {
+                              FocusScope.of(context).unfocus();
+                              _loadChannel(entry.key);
+                            },
+                          ),
+                        ),
+                    ],
+                  ),
+                ),
+              ),
+              IconButton(
+                tooltip: '筛选',
+                onPressed: _openFilter,
+                icon: const Icon(Icons.tune_rounded, size: 22),
+              ),
+              IconButton(
+                tooltip: '收藏',
+                onPressed: () => _openLibrary(0),
+                icon: const Icon(Icons.favorite_border_rounded, size: 22),
+              ),
+              IconButton(
+                tooltip: '历史',
+                onPressed: () => _openLibrary(1),
+                icon: const Icon(Icons.history_rounded, size: 22),
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildWideTopBar() {
+    final c = context.c;
+    final t = context.t;
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(24, 12, 24, 10),
       child: Row(
         children: [
-          const Icon(Icons.live_tv_rounded, color: accent, size: 26),
+          Icon(Icons.live_tv_rounded, color: c.accentInk, size: 26),
           const SizedBox(width: 8),
-          const Text(
-            '可可影视',
-            style: TextStyle(fontSize: 20, fontWeight: FontWeight.w700),
-          ),
-          const SizedBox(width: 26),
+          Text('可可影视', style: t.titleLarge),
+          const SizedBox(width: 22),
           Expanded(
             child: SingleChildScrollView(
               scrollDirection: Axis.horizontal,
@@ -404,32 +499,7 @@ class _HomePageState extends State<HomePage> {
             ),
           ),
           const SizedBox(width: 12),
-          SizedBox(
-            width: 300,
-            height: 40,
-            child: TextField(
-              controller: _searchController,
-              textInputAction: TextInputAction.search,
-              onSubmitted: _runSearch,
-              style: const TextStyle(fontSize: 14),
-              decoration: InputDecoration(
-                hintText: '搜索影片、演员…',
-                hintStyle: TextStyle(
-                  fontSize: 13.5,
-                  color: Colors.white.withValues(alpha: 0.35),
-                ),
-                prefixIcon: const Icon(Icons.search_rounded, size: 20),
-                filled: true,
-                fillColor: const Color(0xFF1A1E26),
-                isDense: true,
-                contentPadding: const EdgeInsets.symmetric(vertical: 0),
-                border: OutlineInputBorder(
-                  borderRadius: BorderRadius.circular(10),
-                  borderSide: BorderSide.none,
-                ),
-              ),
-            ),
-          ),
+          SizedBox(width: 280, height: 38, child: _searchField(compact: false)),
           const SizedBox(width: 6),
           TextButton.icon(
             onPressed: _openFilter,
@@ -447,6 +517,7 @@ class _HomePageState extends State<HomePage> {
             icon: const Icon(Icons.history_rounded, size: 18),
             label: const Text('历史'),
           ),
+          const SizedBox(width: 2),
           IconButton(
             tooltip: '关于',
             onPressed: _openAbout,
@@ -458,22 +529,25 @@ class _HomePageState extends State<HomePage> {
   }
 
   Widget _buildSearchSummary() {
+    final c = context.c;
+    final t = context.t;
     return Padding(
-      padding: const EdgeInsets.fromLTRB(24, 0, 16, 8),
+      padding: EdgeInsets.fromLTRB(KekysSpace.page(context), 0, 12, 8),
       child: Row(
         children: [
-          Text(
-            '搜索「$_keyword」',
-            style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w600),
+          Flexible(
+            child: Text(
+              '搜索「$_keyword」',
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: t.titleSmall,
+            ),
           ),
           const SizedBox(width: 10),
           if (!_loading && _error == null)
             Text(
               '共 ${_cards.length} 部',
-              style: TextStyle(
-                fontSize: 12.5,
-                color: Colors.white.withValues(alpha: 0.45),
-              ),
+              style: t.bodySmall?.copyWith(color: c.textTertiary),
             ),
           const Spacer(),
           TextButton(
@@ -508,22 +582,19 @@ class _HomePageState extends State<HomePage> {
     if (_cards.isEmpty) {
       return EmptyView(text: _showSearch ? '没有找到相关影片' : '当前频道暂无内容');
     }
-    return Scrollbar(
-      controller: _scrollController,
-      child: GridView.builder(
+    return LayoutBuilder(
+      builder: (context, constraints) => Scrollbar(
         controller: _scrollController,
-        padding: const EdgeInsets.fromLTRB(24, 18, 24, 28),
-        gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(
-          maxCrossAxisExtent: 176,
-          childAspectRatio: 0.56,
-          crossAxisSpacing: 16,
-          mainAxisSpacing: 18,
+        child: GridView.builder(
+          controller: _scrollController,
+          padding: KekysSpace.grid(context),
+          gridDelegate: gridDelegateFor(constraints.maxWidth),
+          itemCount: _cards.length,
+          itemBuilder: (context, index) {
+            final card = _cards[index];
+            return VideoCardTile(card: card, onTap: () => _openDetail(card));
+          },
         ),
-        itemCount: _cards.length,
-        itemBuilder: (context, index) {
-          final card = _cards[index];
-          return VideoCardTile(card: card, onTap: () => _openDetail(card));
-        },
       ),
     );
   }
@@ -542,43 +613,69 @@ class _EgressBanner extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final c = context.c;
+    final t = context.t;
+    final compact = isCompactWidth(context);
     final foreign = info.status == EgressStatus.foreign;
-    final bg = foreign ? const Color(0xFF3A1D1D) : const Color(0xFF1E232D);
-    final border = foreign ? const Color(0xFF7A3636) : const Color(0xFF2C3340);
-    final fg = foreign ? const Color(0xFFFF9E9E) : Colors.white70;
+    final bg = foreign ? c.dangerSurface : c.surfaceRaised;
+    final border = foreign ? c.dangerBorder : c.border;
+    final fg = foreign ? c.dangerText : c.textSecondary;
     final icon = foreign ? Icons.wifi_off_rounded : Icons.info_outline_rounded;
+    final retry = TextButton.icon(
+      onPressed: checking ? null : onRetry,
+      style: TextButton.styleFrom(
+        foregroundColor: fg,
+        disabledForegroundColor: fg.withValues(alpha: 0.6),
+      ),
+      icon: checking
+          ? const SizedBox(
+              width: 14,
+              height: 14,
+              child: CircularProgressIndicator(strokeWidth: 2),
+            )
+          : const Icon(Icons.refresh_rounded, size: 16),
+      label: const Text('重新检测'),
+    );
+    final text = Text(
+      info.message,
+      style: t.bodyMedium?.copyWith(fontSize: compact ? 13.5 : 13, color: fg),
+    );
+    final margin = KekysSpace.page(context);
     return Container(
-      margin: const EdgeInsets.fromLTRB(24, 0, 24, 8),
-      padding: const EdgeInsets.fromLTRB(12, 8, 8, 8),
+      margin: EdgeInsets.fromLTRB(margin, 0, margin, 8),
+      padding: const EdgeInsets.fromLTRB(12, 10, 8, 10),
       decoration: BoxDecoration(
         color: bg,
-        borderRadius: BorderRadius.circular(10),
+        borderRadius: BorderRadius.circular(KekysSpace.radiusCard),
         border: Border.all(color: border),
       ),
-      child: Row(
-        children: [
-          Icon(icon, size: 18, color: fg),
-          const SizedBox(width: 10),
-          Expanded(
-            child: Text(
-              info.message,
-              style: TextStyle(fontSize: 13, height: 1.45, color: fg),
+      child: compact
+          ? Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Padding(
+                      padding: const EdgeInsets.only(top: 2),
+                      child: Icon(icon, size: 18, color: fg),
+                    ),
+                    const SizedBox(width: 10),
+                    Expanded(child: text),
+                  ],
+                ),
+                Align(alignment: Alignment.centerRight, child: retry),
+              ],
+            )
+          : Row(
+              children: [
+                Icon(icon, size: 18, color: fg),
+                const SizedBox(width: 10),
+                Expanded(child: text),
+                const SizedBox(width: 8),
+                retry,
+              ],
             ),
-          ),
-          const SizedBox(width: 8),
-          TextButton.icon(
-            onPressed: checking ? null : onRetry,
-            icon: checking
-                ? const SizedBox(
-                    width: 14,
-                    height: 14,
-                    child: CircularProgressIndicator(strokeWidth: 2),
-                  )
-                : const Icon(Icons.refresh_rounded, size: 16),
-            label: const Text('重新检测'),
-          ),
-        ],
-      ),
     );
   }
 }
@@ -596,22 +693,34 @@ class _ChannelTab extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    const accent = Color(0xFFFFB020);
-    return InkWell(
-      borderRadius: BorderRadius.circular(8),
-      onTap: onTap,
-      child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
-        decoration: BoxDecoration(
-          color: selected ? accent : Colors.transparent,
-          borderRadius: BorderRadius.circular(8),
-        ),
-        child: Text(
-          label,
-          style: TextStyle(
-            fontSize: 15,
-            fontWeight: selected ? FontWeight.w600 : FontWeight.w400,
-            color: selected ? Colors.black : Colors.white70,
+    final c = context.c;
+    final t = context.t;
+    final compact = isCompactWidth(context);
+    return Semantics(
+      button: true,
+      selected: selected,
+      label: label,
+      child: InkWell(
+        borderRadius: BorderRadius.circular(KekysSpace.radiusControl),
+        onTap: onTap,
+        child: Container(
+          constraints: BoxConstraints(minHeight: compact ? 44 : 34),
+          padding: EdgeInsets.symmetric(
+            horizontal: compact ? 14 : 14,
+            vertical: compact ? 10 : 8,
+          ),
+          alignment: Alignment.center,
+          decoration: BoxDecoration(
+            color: selected ? c.accent : Colors.transparent,
+            borderRadius: BorderRadius.circular(KekysSpace.radiusControl),
+          ),
+          child: Text(
+            label,
+            style: t.labelMedium?.copyWith(
+              fontSize: compact ? 15 : 15,
+              fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
+              color: selected ? c.onAccent : c.textSecondary,
+            ),
           ),
         ),
       ),
@@ -632,35 +741,44 @@ class _HistoryChip extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final c = context.c;
+    final t = context.t;
+    final compact = isCompactWidth(context);
     return InkWell(
-      borderRadius: BorderRadius.circular(14),
+      borderRadius: BorderRadius.circular(18),
       onTap: onTap,
       child: Container(
-        padding: const EdgeInsets.only(left: 11, right: 6, top: 4, bottom: 4),
+        constraints: BoxConstraints(minHeight: compact ? 38 : 30),
+        padding: EdgeInsets.only(left: 12, right: 2),
         decoration: BoxDecoration(
-          color: const Color(0xFF1A1E26),
-          borderRadius: BorderRadius.circular(14),
+          color: c.surfaceRaised,
+          borderRadius: BorderRadius.circular(18),
+          border: Border.all(color: c.border),
         ),
         child: Row(
           mainAxisSize: MainAxisSize.min,
           children: [
             Text(
               label,
-              style: TextStyle(
-                fontSize: 12.5,
-                color: Colors.white.withValues(alpha: 0.8),
+              style: t.bodySmall?.copyWith(
+                fontSize: compact ? 13 : 12.5,
+                color: c.textPrimary,
               ),
             ),
-            const SizedBox(width: 4),
-            InkWell(
-              borderRadius: BorderRadius.circular(10),
-              onTap: onDelete,
-              child: Padding(
-                padding: const EdgeInsets.all(2),
-                child: Icon(
-                  Icons.close_rounded,
-                  size: 13,
-                  color: Colors.white.withValues(alpha: 0.45),
+            const SizedBox(width: 2),
+            Semantics(
+              button: true,
+              label: '删除搜索历史 $label',
+              child: InkWell(
+                borderRadius: BorderRadius.circular(16),
+                onTap: onDelete,
+                child: Padding(
+                  padding: EdgeInsets.all(compact ? 8 : 6),
+                  child: Icon(
+                    Icons.close_rounded,
+                    size: 14,
+                    color: c.textSecondary,
+                  ),
                 ),
               ),
             ),

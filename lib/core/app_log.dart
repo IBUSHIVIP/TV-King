@@ -1,6 +1,9 @@
 import 'dart:io';
 
-/// 轻量日志：写入 `%APPDATA%\kekys\logs\app.log`。
+import 'app_paths.dart';
+
+/// 轻量日志：写入数据目录下的 `logs/app.log`
+/// （Windows：`%APPDATA%\kekys\logs\app.log`；Android：应用私有目录 `files/logs/app.log`）。
 ///
 /// - 单文件超过 [defaultMaxBytes]（1 MB）时轮转：app.log → app.1.log → app.2.log，最多保留 3 份；
 /// - 所有写入都吞掉异常，日志失败绝不影响主流程；
@@ -21,13 +24,7 @@ class AppLog {
   /// 日志文件完整路径（未初始化时为空串）。
   static String get filePath => _file?.path ?? '';
 
-  static String defaultLogDir() {
-    final base =
-        Platform.environment['APPDATA'] ??
-        Platform.environment['HOME'] ??
-        Directory.current.path;
-    return '$base${Platform.pathSeparator}kekys${Platform.pathSeparator}logs';
-  }
+  static String defaultLogDir() => AppPaths.logDir;
 
   /// [dir] / [maxBytes] 仅用于测试注入。
   static void init({String? dir, int maxBytes = defaultMaxBytes}) {
