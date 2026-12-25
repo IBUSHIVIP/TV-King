@@ -9,6 +9,7 @@ import 'core/app_info.dart';
 import 'core/app_log.dart';
 import 'core/app_paths.dart';
 import 'core/local_store.dart';
+import 'core/updater.dart';
 import 'core/window_memory.dart';
 
 /// 全局 HTTP 覆盖：海报等 `Image.network` 也走直连并跳过证书校验，
@@ -29,6 +30,8 @@ Future<void> main() async {
   // 先解析平台数据目录：Windows 用 %APPDATA%\kekys，Android 用应用私有目录。
   await AppPaths.init();
   AppLog.init(dir: AppPaths.logDir);
+  // 清理上一次应用内更新留下的安装包 / 解压目录（失败忽略）。
+  await Updater.cleanupStale();
   AppLog.i(
     'app',
     '==== 启动 $kAppName ${appVersionLabel()} | '

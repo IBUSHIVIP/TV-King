@@ -1,6 +1,6 @@
 # 可可影视（Flutter 双端客户端 · 个人自用）
 
-Flutter 单代码库，当前进度：**I6 完成**（Windows 桌面 + Android，同一套代码；两个平台的发布包均由 GitHub Actions 构建，本地不打包）。
+Flutter 单代码库，当前进度：**I7 完成**（Windows 免安装便携版 + Android，同一套代码；两个平台的发布包均由 GitHub Actions 构建，本地不打包；软件内可一键升级）。
 
 ## 已有功能（I1）
 
@@ -68,6 +68,21 @@ Flutter 单代码库，当前进度：**I6 完成**（Windows 桌面 + Android�
   - 尊重「减弱动效」：骨架屏在系统关闭动画时不再闪烁；播放页固定深色影厅色板并适配安全区
   - 单测新增 `test/theme_test.dart` 11 条（对比度、主题扩展、控件高度、网格分档），`flutter test` 共 35 条全过
 
+## I7 新增（应用内升级 + 主题切换；Windows 仅免安装版）
+
+- 版本 `1.2.0+7`；Windows 端**只提供免安装便携版**（zip 解压即用，无安装程序）
+- **应用内升级**（`lib/core/updater.dart` + `lib/ui/settings_dialog.dart`）
+  - 启动 3 秒后静默检查 GitHub 最新 Release（`/releases/latest`）；有新版本时设置齿轮图标亮起琥珀小圆点，并弹一条 8 秒提示条「发现新版本 vX.Y.Z · 查看更新」
+  - 「设置与关于」里提供「检查更新」「下载并升级 / 下载并安装」：显示更新说明、安装包名与大小、实时下载进度（MB / 百分比）
+  - **Windows 免安装版原位升级**：下载 `kekys-win-x64-v*.zip` → Windows 自带 `tar.exe` 解压校验（必须含 `kekys.exe`）→ 预检查安装目录可写 → 生成隐藏 PowerShell 脚本 → 当前进程退出 → 脚本等待进程结束后覆盖程序文件并自动重启 `kekys.exe`；用户数据在 `%APPDATA%\kekys` 不受影响；更新完的新进程启动时自动清理 `updates` 残留
+  - **Android 应用内升级**：下载 `kekys-android-v*.apk` 到应用缓存 `updates/` → MethodChannel（`kekys/updater`）调用 `FileProvider` 生成 `content://` URI → 调起系统安装器（`ACTION_VIEW` + `application/vnd.android.package-archive`）；未授权「安装未知应用」时自动跳到系统授权页并提示返回重试；同签名可直接覆盖升级并保留数据
+  - 网络策略：更新检查/下载走独立 `HttpOverrides` 通道，不受站点直连限制；Windows 自动读取系统代理（注册表 `ProxyEnable` / `ProxyServer`，兼容 Clash 等），有代理时优先代理、失败回退直连；站点业务请求仍强制 `DIRECT`（观看时无需开代理）
+- **应用内主题切换**
+  - `LocalStore` 新增 `themeMode`（`system` / `light` / `dark`，默认 `system`），持久化到 `state.json`，变化时 `notifyListeners()`；`KekysApp` 监听后立即整站切换并记住选择
+  - 首页顶栏「关于」入口升级为「设置与关于」（齿轮 `Icons.settings_outlined`），外观主题三选一：跟随系统 / 浅色 / 深色（选中态琥珀底 + ✓ + `Semantics(selected)`）
+  - 播放页仍固定深色影厅色板（覆盖在视频上的控制层不随主题变化）
+- 单测新增 `test/i7_core_test.dart` 9 条（版本号比较、Release 解析选包、大小格式化、主题设置持久化与旧数据兼容），`flutter test` 共 43 条全过
+
 ## 发布流程（只走 GitHub）
 
 1. 修改 `pubspec.yaml` 的 `version`（如 `1.1.1+7`），同步 `lib/core/app_info.dart` 的 `kAppVersion` / `kAppBuild`
@@ -78,6 +93,7 @@ Flutter 单代码库，当前进度：**I6 完成**（Windows 桌面 + Android�
    - Windows：`kekys-win-x64-v1.1.1.zip`
    - Android：`kekys-android-v1.1.1.apk`
 6. Android 安装：手机允许「安装未知来源应用」后直接安装；同签名密钥下新版本可直接覆盖升级（不用卸载旧版）
+7. 已经装了旧版的设备**不用手动重新下载**：打开软件 → 右上角齿轮「设置与关于」→ 检查更新 →「下载并升级 / 下载并安装」（Windows 自动替换文件并重启；Android 调起系统安装器）
 
 > 仓库 Secrets 里保存了 Android 发布签名（`ANDROID_KEYSTORE_BASE64` / `ANDROID_KEYSTORE_PASSWORD` / `ANDROID_KEY_ALIAS` / `ANDROID_KEY_PASSWORD`）。**不要删除或覆盖它们**，否则以后构建出的 APK 签名不一致，无法覆盖安装。
 
@@ -95,6 +111,7 @@ lib/
   core/network_check.dart    I5：出口 IP 自检（ipip.net 文本/JSON 解析、大陆/境外判定）
   core/window_memory.dart    I5：窗口位置/尺寸/最大化记忆（dart:ffi 调 user32.dll，window.json）
   core/app_paths.dart        I6：平台数据目录（Windows %APPDATA%\kekys / Android 应用私有目录）
+  core/updater.dart          I7：应用内升级（检查 Release / 下载 / Windows 静默替换重启 / Android 调起安装器）
   data/site_parser.dart      站点 HTML 解析（选择器集中在本文件，改版只改这里）
   data/site_repository.dart  业务入口（频道/搜索/详情/播放地址）
   ui/theme.dart              I6：深浅色语义色板、字号刻度、网格分档、主题构建
@@ -103,6 +120,7 @@ lib/
   ui/library_page.dart       I4：我的片库（收藏 / 观看历史 / 一键续播 / 清空历史）
   ui/detail_page.dart        详情页（自动选线 + 续播横幅 + 线路成功率 + 收藏 + 线路/选集）
   ui/player_page.dart        播放页（自动换线 + 连播 + 倍速/音量 + 断点续播 + 快捷键，固定深色色板）
+  ui/settings_dialog.dart    I7：设置与关于（外观主题切换 / 检查更新与下载进度 / 关于信息）
   ui/widgets/common.dart     海报卡片、骨架屏、加载/错误/空态
 android/                     I6：Android 工程（只在 GitHub Actions 打包）
 tool/smoke.dart              主链路冒烟脚本（不启动 UI）
@@ -111,6 +129,7 @@ test/site_parser_test.dart   解析器单元测试（5 条）
 test/local_store_test.dart   本地状态单元测试（8 条，含收藏/观看历史/线路成功率）
 test/i5_core_test.dart       I5 单元测试（11 条：IP 自检解析/判定、窗口几何、日志落盘轮转）
 test/theme_test.dart         I6 单元测试（11 条：深浅色对比度 ≥4.5:1、主题扩展、控件高度、网格分档）
+test/i7_core_test.dart       I7 单元测试（9 条：版本比较、Release 选包、大小格式化、主题设置持久化）
 .github/workflows/ci.yml               CI：analyze + test
 .github/workflows/windows-release.yml  Windows & Android 发布：tag 触发构建 + 打包 zip/apk + GitHub Release
 ```
@@ -136,7 +155,7 @@ flutter pub get
 flutter run -d windows            # 调试运行（需要本地调试时用）
 dart run tool/smoke.dart          # 主链路冒烟（频道/搜索/详情/m3u8）
 dart run tool/show_smoke.dart     # 影视库筛选/翻页冒烟
-flutter test                      # 解析器 + 本地状态 + I5 + I6 主题单测（35 条）
+flutter test                      # 解析器 + 本地状态 + I5 + I6 + I7 单测（43 条）
 flutter analyze
 ```
 

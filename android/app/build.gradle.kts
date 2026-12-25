@@ -65,3 +65,8 @@ kotlin {
 flutter {
     source = "../.."
 }
+
+dependencies {
+    // I7：Android 应用内更新用 FileProvider 把下载好的 APK 分享给系统安装器
+    implementation("androidx.core:core:1.13.1")
+}

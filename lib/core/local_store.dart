@@ -2,6 +2,8 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:flutter/foundation.dart' show ChangeNotifier;
+
 import 'app_log.dart';
 import 'app_paths.dart';
 
@@ -11,8 +13,10 @@ import 'app_paths.dart';
 /// - `history`：每部片上次播放到的线路 / 集数 / 进度（用于续播、观看历史列表）
 /// - `favorites`：收藏的影片（I4）
 /// - `searchHistory`：搜索历史（I3）
-/// - `settings`：音量、倍速
-class LocalStore {
+/// - `settings`：音量、倍速、主题外观（I7：system / light / dark）
+///
+/// 主题外观变化时 `notifyListeners()`，`KekysApp` 监听后立即切换整站主题。
+class LocalStore extends ChangeNotifier {
   LocalStore._(this._file, this._data);
 
   final File _file;
@@ -297,6 +301,31 @@ class LocalStore {
     if ((volume - value).abs() < 0.5) return;
     _settings['volume'] = value;
     _scheduleSave();
+  }
+
+  // ---------------------------------------------------------------------------
+  // 主题外观（I7）：'system' 跟随系统 / 'light' 浅色 / 'dark' 深色
+  // ---------------------------------------------------------------------------
+
+  static const String themeSystem = 'system';
+  static const String themeLight = 'light';
+  static const String themeDark = 'dark';
+
+  String get themeMode {
+    final raw = _settings['themeMode'];
+    if (raw == themeLight || raw == themeDark) return raw as String;
+    return themeSystem;
+  }
+
+  /// 设置外观主题并立即通知界面切换；非法值会被忽略。
+  void setThemeMode(String mode) {
+    if (mode != themeSystem && mode != themeLight && mode != themeDark) {
+      return;
+    }
+    if (themeMode == mode) return;
+    _settings['themeMode'] = mode;
+    _scheduleSave();
+    notifyListeners();
   }
 
   // ---------------------------------------------------------------------------

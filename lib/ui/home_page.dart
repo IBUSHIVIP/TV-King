@@ -2,15 +2,15 @@ import 'dart:io';
 
 import 'package:material_ui/material_ui.dart';
 
-import '../core/app_info.dart';
 import '../core/app_log.dart';
-import '../core/app_paths.dart';
 import '../core/local_store.dart';
 import '../core/models.dart';
 import '../core/network_check.dart';
+import '../core/updater.dart';
 import '../data/site_repository.dart';
 import 'detail_page.dart';
 import 'library_page.dart';
+import 'settings_dialog.dart';
 import 'show_page.dart';
 import 'theme.dart';
 import 'widgets/common.dart';
@@ -41,11 +41,44 @@ class _HomePageState extends State<HomePage> {
   EgressInfo? _egress;
   bool _checkingIp = true;
 
+  /// I7：启动后静默检查到的新版本（设置图标上显示小圆点，不打扰观看）。
+  UpdateInfo? _availableUpdate;
+  bool _autoUpdateChecked = false;
+  bool _settingsOpen = false;
+
   @override
   void initState() {
     super.initState();
     _loadChannel(1);
     _checkEgress();
+    // 启动 3 秒后静默检查更新；失败只写日志，不打扰用户。
+    Future<void>.delayed(const Duration(seconds: 3), _autoCheckUpdate);
+  }
+
+  Future<void> _autoCheckUpdate() async {
+    if (_autoUpdateChecked || !mounted) return;
+    _autoUpdateChecked = true;
+    try {
+      final info = await Updater.checkForUpdate();
+      if (!mounted || info == null) return;
+      setState(() => _availableUpdate = info);
+      if (_settingsOpen) return;
+      ScaffoldMessenger.of(context)
+        ..hideCurrentSnackBar()
+        ..showSnackBar(
+          SnackBar(
+            content: Text('发现新版本 v${info.version}，可在「设置与关于」中直接升级'),
+            duration: const Duration(seconds: 8),
+            persist: false,
+            action: SnackBarAction(
+              label: '查看更新',
+              onPressed: () => _openSettings(initialUpdate: info),
+            ),
+          ),
+        );
+    } catch (e) {
+      AppLog.w('update', '启动时自动检查更新失败: $e');
+    }
   }
 
   Future<void> _checkEgress() async {
@@ -190,8 +223,6 @@ class _HomePageState extends State<HomePage> {
         });
   }
 
-  String get _dataDir => AppPaths.dataDir;
-
   Future<void> _openFolder(String dir) async {
     if (!Platform.isWindows) return;
     try {
@@ -201,94 +232,51 @@ class _HomePageState extends State<HomePage> {
     }
   }
 
-  void _openAbout() {
+  /// I7：「设置与关于」——外观主题切换、应用内升级、关于信息。
+  void _openSettings({UpdateInfo? initialUpdate}) {
     FocusScope.of(context).unfocus();
-    final egress = _egress;
-    final egressText = egress == null
-        ? '检测中…'
-        : (egress.ip.isEmpty
-              ? '未知（${egress.message}）'
-              : '${egress.ip}（${egress.location}）');
-    final isWindows = Platform.isWindows;
-    final platformText = isWindows ? 'Flutter Windows 桌面端' : 'Flutter Android 端';
-    showDialog<void>(
-      context: context,
-      builder: (ctx) {
-        final c = ctx.c;
-        final t = ctx.t;
-        final labelStyle = t.labelSmall?.copyWith(color: c.textTertiary);
-        final valueStyle = t.bodySmall?.copyWith(
-          color: c.textPrimary,
-          height: 1.5,
-        );
-        return AlertDialog(
-          title: Row(
-            children: [
-              Icon(Icons.live_tv_rounded, color: c.accentInk, size: 24),
-              const SizedBox(width: 8),
-              Expanded(child: Text('关于 可可影视')),
-            ],
-          ),
-          content: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 500),
-            child: SingleChildScrollView(
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    '$kAppName  ${appVersionLabel()}',
-                    style: t.titleSmall?.copyWith(fontSize: 15),
-                  ),
-                  const SizedBox(height: 6),
-                  Text(
-                    '$platformText · 国内 IP 直连 · 仅供个人学习与自用',
-                    style: t.bodySmall?.copyWith(color: c.textSecondary),
-                  ),
-                  const SizedBox(height: 16),
-                  Text('出口 IP', style: labelStyle),
-                  SelectableText(egressText, style: valueStyle),
-                  const SizedBox(height: 10),
-                  Text('数据目录（收藏 / 历史 / 设置）', style: labelStyle),
-                  SelectableText(_dataDir, style: valueStyle),
-                  const SizedBox(height: 10),
-                  Text('日志文件（1 MB 轮转，保留最近 3 份）', style: labelStyle),
-                  SelectableText(
-                    AppLog.filePath.isEmpty
-                        ? '${AppLog.defaultLogDir()}${Platform.pathSeparator}app.log'
-                        : AppLog.filePath,
-                    style: valueStyle,
-                  ),
-                  const SizedBox(height: 10),
-                  Text('项目仓库', style: labelStyle),
-                  SelectableText(kAppRepoUrl, style: valueStyle),
-                ],
-              ),
-            ),
-          ),
-          actions: [
-            if (isWindows)
-              TextButton(
-                onPressed: () {
-                  final dir = AppLog.dirPath.isEmpty
-                      ? AppLog.defaultLogDir()
-                      : AppLog.dirPath;
-                  _openFolder(dir);
-                },
-                child: const Text('打开日志目录'),
-              ),
-            if (isWindows)
-              TextButton(
-                onPressed: () => _openFolder(_dataDir),
-                child: const Text('打开数据目录'),
-              ),
-            FilledButton(
-              onPressed: () => Navigator.of(ctx).pop(),
-              child: const Text('关闭'),
-            ),
-          ],
-        );
+    _settingsOpen = true;
+    showKekysSettingsDialog(
+      context,
+      store: widget.store,
+      egress: _egress,
+      onOpenFolder: _openFolder,
+      initialUpdate: initialUpdate ?? _availableUpdate,
+      onUpdateFound: (info) {
+        if (mounted) setState(() => _availableUpdate = info);
       },
+    ).whenComplete(() {
+      _settingsOpen = false;
+    });
+  }
+
+  /// 顶栏右上角「设置与关于」按钮：有可用更新时显示琥珀小圆点（并写入语义标签）。
+  Widget _settingsButton({required double iconSize}) {
+    final c = context.c;
+    final hasUpdate = _availableUpdate != null;
+    return IconButton(
+      tooltip: hasUpdate ? '设置与关于（有新版本 v${_availableUpdate!.version}）' : '设置与关于',
+      onPressed: () => _openSettings(),
+      icon: Stack(
+        clipBehavior: Clip.none,
+        children: [
+          Icon(Icons.settings_outlined, size: iconSize),
+          if (hasUpdate)
+            Positioned(
+              right: -2,
+              top: -2,
+              child: Container(
+                width: 9,
+                height: 9,
+                decoration: BoxDecoration(
+                  color: c.accent,
+                  shape: BoxShape.circle,
+                  border: Border.all(color: c.bg, width: 1.5),
+                ),
+              ),
+            ),
+        ],
+      ),
     );
   }
 
@@ -413,11 +401,7 @@ class _HomePageState extends State<HomePage> {
               Expanded(
                 child: SizedBox(height: 44, child: _searchField(compact: true)),
               ),
-              IconButton(
-                tooltip: '关于',
-                onPressed: _openAbout,
-                icon: const Icon(Icons.info_outline_rounded, size: 22),
-              ),
+              _settingsButton(iconSize: 22),
             ],
           ),
           const SizedBox(height: 2),
@@ -518,11 +502,7 @@ class _HomePageState extends State<HomePage> {
             label: const Text('历史'),
           ),
           const SizedBox(width: 2),
-          IconButton(
-            tooltip: '关于',
-            onPressed: _openAbout,
-            icon: const Icon(Icons.info_outline_rounded, size: 20),
-          ),
+          _settingsButton(iconSize: 20),
         ],
       ),
     );
