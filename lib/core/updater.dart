@@ -140,6 +140,48 @@ String formatBytes(int bytes) {
       : '${value.toStringAsFixed(1)} ${units[unit]}';
 }
 
+/// 生成 Windows 免安装版「退出后替换文件并重启」的 PowerShell 脚本（隐藏运行）。
+/// 逻辑：等待旧进程退出 → 最多重试 15 次把 [srcDir] 下的文件覆盖到 [dstDir] →
+/// 写日志 → 启动 [exePath]；失败也会尝试重新启动旧版本并在日志里记录原因。
+String buildWindowsApplyScript({
+  required int pid,
+  required String srcDir,
+  required String dstDir,
+  required String exePath,
+  required String logPath,
+}) {
+  String psq(String v) => "'${v.replaceAll("'", "''")}'";
+  final lines = <String>[
+    r"$ErrorActionPreference = 'Stop'",
+    '\$pidToWait = $pid',
+    r'$deadline = (Get-Date).AddSeconds(30)',
+    r'while ((Get-Process -Id $pidToWait -ErrorAction SilentlyContinue) -and ((Get-Date) -lt $deadline)) { Start-Sleep -Milliseconds 250 }',
+    'Start-Sleep -Milliseconds 900',
+    '\$src = ${psq(srcDir)}',
+    '\$dst = ${psq(dstDir)}',
+    '\$exe = ${psq(exePath)}',
+    '\$log = ${psq(logPath)}',
+    'try {',
+    r'  for ($i = 0; $i -lt 15; $i++) {',
+    '    try {',
+    r"      Copy-Item -Path (Join-Path $src '*') -Destination $dst -Recurse -Force -ErrorAction Stop",
+    '      break',
+    '    } catch {',
+    r'      if ($i -eq 14) { throw }',
+    '      Start-Sleep -Milliseconds 500',
+    '    }',
+    '  }',
+    r'  "OK $(Get-Date -Format o)" | Out-File -FilePath $log -Encoding utf8',
+    r'  Start-Process -FilePath $exe -WorkingDirectory $dst',
+    '} catch {',
+    r'  "FAIL $_" | Out-File -FilePath $log -Encoding utf8 -Append',
+    r'  try { Start-Process -FilePath $exe -WorkingDirectory $dst } catch {}',
+    '  exit 1',
+    '}',
+  ];
+  return '\uFEFF${lines.join('\r\n')}\r\n';
+}
+
 /// 绕过全局 `HttpOverrides`（站点流量强制 DIRECT 的那个）的独立 HTTP 客户端。
 /// 仅在更新检查 / 下载更新包时使用，不影响业务请求。
 class _UpdaterHttpOverrides extends HttpOverrides {
@@ -151,7 +193,7 @@ class _UpdaterHttpOverrides extends HttpOverrides {
   @override
   HttpClient createHttpClient(SecurityContext? context) {
     final c = super.createHttpClient(context);
-    c.connectionTimeout = const Duration(seconds: 12);
+    c.connectionTimeout = const Duration(seconds: 8);
     c.idleTimeout = const Duration(seconds: 15);
     if (proxy != null) {
       c.findProxy = (uri) => 'PROXY $proxy';
@@ -284,15 +326,15 @@ class Updater {
       try {
         final req = await client
             .getUrl(Uri.parse(_apiLatest))
-            .timeout(const Duration(seconds: 12));
+            .timeout(const Duration(seconds: 9));
         req.headers.set('User-Agent', _userAgent);
         req.headers.set('Accept', 'application/vnd.github+json');
         req.headers.set('X-GitHub-Api-Version', '2022-11-28');
-        final resp = await req.close().timeout(const Duration(seconds: 15));
+        final resp = await req.close().timeout(const Duration(seconds: 12));
         final body = await resp
             .transform(utf8.decoder)
             .join()
-            .timeout(const Duration(seconds: 15));
+            .timeout(const Duration(seconds: 12));
         if (resp.statusCode == 404) {
           throw const UpdateException('仓库尚未发布任何版本。');
         }
@@ -465,38 +507,18 @@ class Updater {
     }
 
     // 3) 生成隐藏运行的 PowerShell 替换脚本（UTF-8 BOM，兼容中文路径）。
-    String psq(String v) => "'${v.replaceAll("'", "''")}'";
     final logFile = '${work.path}${sep}update.log';
-    final lines = <String>[
-      r"$ErrorActionPreference = 'Stop'",
-      '\$pidToWait = $pid',
-      r'$deadline = (Get-Date).AddSeconds(30)',
-      r'while ((Get-Process -Id $pidToWait -ErrorAction SilentlyContinue) -and ((Get-Date) -lt $deadline)) { Start-Sleep -Milliseconds 250 }',
-      'Start-Sleep -Milliseconds 900',
-      '\$src = ${psq(extract.path)}',
-      '\$dst = ${psq(installDir)}',
-      '\$exe = ${psq(Platform.resolvedExecutable)}',
-      '\$log = ${psq(logFile)}',
-      'try {',
-      r'  for ($i = 0; $i -lt 15; $i++) {',
-      '    try {',
-      r"      Copy-Item -Path (Join-Path $src '*') -Destination $dst -Recurse -Force -ErrorAction Stop",
-      '      break',
-      '    } catch {',
-      r'      if ($i -eq 14) { throw }',
-      '      Start-Sleep -Milliseconds 500',
-      '    }',
-      '  }',
-      r'  "OK $(Get-Date -Format o)" | Out-File -FilePath $log -Encoding utf8',
-      r'  Start-Process -FilePath $exe -WorkingDirectory $dst',
-      '} catch {',
-      r'  "FAIL $_" | Out-File -FilePath $log -Encoding utf8 -Append',
-      r'  try { Start-Process -FilePath $exe -WorkingDirectory $dst } catch {}',
-      '  exit 1',
-      '}',
-    ];
     final script = File('${work.path}${sep}apply_update.ps1');
-    await script.writeAsString('\uFEFF${lines.join('\r\n')}\r\n', flush: true);
+    await script.writeAsString(
+      buildWindowsApplyScript(
+        pid: pid,
+        srcDir: extract.path,
+        dstDir: installDir,
+        exePath: Platform.resolvedExecutable,
+        logPath: logFile,
+      ),
+      flush: true,
+    );
 
     // 4) 保存窗口状态并日志落盘，启动独立脚本后退出当前进程。
     try {

@@ -128,4 +128,30 @@ void main() {
       expect(store.volume, 60);
     });
   });
+
+  group('Windows 静默替换脚本', () {
+    test('带 BOM、等待旧进程、覆盖复制并重启，路径中的单引号正确转义', () {
+      final script = buildWindowsApplyScript(
+        pid: 4321,
+        srcDir: r"C:\Users\O'Brien\AppData\Local\Temp\kekys\extract",
+        dstDir: r"D:\我的软件\kekys",
+        exePath: r"D:\我的软件\kekys\kekys.exe",
+        logPath: r"C:\Users\O'Brien\AppData\Local\Temp\kekys\update.log",
+      );
+      expect(script.startsWith('\uFEFF'), isTrue);
+      expect(script, contains(r'$pidToWait = 4321'));
+      expect(script, contains(r'Get-Process -Id $pidToWait'));
+      expect(script, contains(r"C:\Users\O''Brien\AppData\Local\Temp\kekys\extract"));
+      expect(script, contains(r"Copy-Item -Path (Join-Path $src '*') -Destination $dst -Recurse -Force"));
+      expect(script, contains(r'Start-Process -FilePath $exe -WorkingDirectory $dst'));
+      // 大括号配对，脚本结构完整
+      var depth = 0;
+      for (final r in script.runes) {
+        if (r == 0x7B) depth++;
+        if (r == 0x7D) depth--;
+        expect(depth, greaterThanOrEqualTo(0));
+      }
+      expect(depth, 0);
+    });
+  });
 }
