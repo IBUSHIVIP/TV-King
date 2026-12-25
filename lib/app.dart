@@ -1,11 +1,14 @@
+import 'dart:io' show Platform;
 import 'dart:ui' show AppExitResponse;
 
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
+import 'core/app_info.dart';
 import 'core/app_log.dart';
 import 'core/local_store.dart';
 import 'core/window_memory.dart';
+import 'core/window_theme.dart';
 import 'ui/home_page.dart';
 import 'ui/theme.dart';
 
@@ -48,6 +51,12 @@ class _KekysAppState extends State<KekysApp> with WidgetsBindingObserver {
   }
 
   @override
+  void didChangePlatformBrightness() {
+    // 系统深浅色变化时原生标题栏可能被系统重置，强制重新下发一次应用主题。
+    WindowTheme.invalidate();
+  }
+
+  @override
   void dispose() {
     widget.store.removeListener(_onStoreChanged);
     _lifecycle?.dispose();
@@ -68,7 +77,7 @@ class _KekysAppState extends State<KekysApp> with WidgetsBindingObserver {
     final modeName = widget.store.themeMode;
     final mode = _themeModeOf(modeName);
     return MaterialApp(
-      title: '可可影视',
+      title: kAppName,
       debugShowCheckedModeBanner: false,
       theme: KekysTheme.light(),
       darkTheme: KekysTheme.dark(),
@@ -85,6 +94,7 @@ class _KekysAppState extends State<KekysApp> with WidgetsBindingObserver {
         final palette = dark ? KekysPalette.dark : KekysPalette.light;
         final compact = mq.size.width < 700;
         final theme = KekysTheme.build(palette: palette, compact: compact);
+        _syncShellTheme(palette);
         return AnnotatedRegion<SystemUiOverlayStyle>(
           value: systemUiStyleFor(palette),
           child: Theme(
@@ -94,5 +104,22 @@ class _KekysAppState extends State<KekysApp> with WidgetsBindingObserver {
         );
       },
     );
+  }
+
+  /// 把主题同步到窗口外框：Windows 原生标题栏（显示「TV King」那一行）颜色 / 深浅模式，
+  /// 以及 Android 状态栏、导航栏图标与底色。
+  void _syncShellTheme(KekysPalette palette) {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      WindowTheme.apply(
+        dark: palette.isDark,
+        background: palette.bg,
+        text: palette.textPrimary,
+        border: palette.border,
+      );
+      if (!Platform.isWindows) {
+        SystemChrome.setSystemUIOverlayStyle(systemUiStyleFor(palette));
+      }
+    });
   }
 }

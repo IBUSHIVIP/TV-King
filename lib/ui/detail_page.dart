@@ -251,7 +251,7 @@ class _DetailPageState extends State<DetailPage> {
     final resume = _resumeInfo(d);
 
     final poster = ClipRRect(
-      borderRadius: BorderRadius.circular(compact ? 10 : 14),
+      borderRadius: BorderRadius.circular(compact ? 12 : 16),
       child: SizedBox(
         width: compact ? 112 : 210,
         height: compact ? 168 : 315,
@@ -493,7 +493,7 @@ class _TagChip extends StatelessWidget {
       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
       decoration: BoxDecoration(
         color: c.surfaceRaised,
-        borderRadius: BorderRadius.circular(8),
+        borderRadius: BorderRadius.circular(10),
         border: Border.all(color: c.border),
       ),
       child: Text(

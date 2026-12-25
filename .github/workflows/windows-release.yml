@@ -71,11 +71,11 @@ jobs:
         if: startsWith(github.ref, 'refs/tags/v')
         uses: softprops/action-gh-release@v2
         with:
-          name: 可可影视 ${{ github.ref_name }}
+          name: TV King ${{ github.ref_name }}
           files: ${{ env.ASSET_PATH }}
           generate_release_notes: true
           body: |
-            可可影视 ${{ github.ref_name }}：Windows x64 便携版 + Android 通用版（均由 GitHub Actions 自动构建，版本 `${{ env.APP_VERSION }}`）。
+            TV King ${{ github.ref_name }}：Windows x64 便携版 + Android 通用版（均由 GitHub Actions 自动构建，版本 `${{ env.APP_VERSION }}`）。
 
             **Windows 使用方式**：仅提供免安装便携版——下载 `kekys-win-x64-v*.zip` 解压后运行 `kekys.exe`（无需安装，后续可在软件内一键升级到新版本）。
 
@@ -87,13 +87,13 @@ jobs:
             - Windows：`%APPDATA%\kekys\`（`state.json` 收藏/历史/设置、`window.json` 窗口位置、`logs\app.log` 运行日志；免安装版原位升级不会动这里的数据）
             - Android：应用私有数据目录（设置与关于弹窗内可查看具体路径）
 
-            **本轮内容（I7）**：
-            - 应用内升级：启动 3 秒后静默检查 GitHub 最新 Release，有新版本时设置图标亮起小圆点并弹出可关闭提示条；「设置与关于」里可查看更新说明、下载进度并一键升级
-            - Windows 免安装版原位升级：下载新版 zip → 解压校验 → 自动退出并静默替换程序文件 → 自动重新启动；安装目录不可写时会提前提示
-            - Android 应用内升级：下载新版 APK → 调起系统安装器（首次需允许「安装未知应用」），同签名直接覆盖升级并保留数据
-            - 外观主题切换：顶栏「设置与关于」→ 外观主题：跟随系统 / 浅色 / 深色，立即生效并持久化到 `state.json`
-            - 顶栏「关于」入口升级为「设置与关于」（齿轮图标），保留版本、出口 IP、数据/日志目录、仓库地址与一键打开目录
-            - Windows 端只发布免安装便携版（zip），不提供安装程序
+            **本轮内容（I8）**：
+            - 播放控制栏：固定在视频区域正上方居中（圆角矩形浮层），含播放/暂停、进度拖动与时间、快退/快进 10 秒、音量滑块/静音、倍速切换、下一集、线路/选集、全屏；播放中 3 秒无操作自动淡出，暂停/悬停/拖动时保持显示
+            - 全屏：Windows 无边框覆盖当前显示器（Esc / F / F11 或双击画面切换，退出恢复原窗口位置与最大化状态）；Android 进入沉浸式横屏全屏
+            - 圆角矩形 UI：卡片 16、控件 12、浮层 20、底部面板 24，全局 Slider / SnackBar / Dialog / Tooltip 同步圆角
+            - 更名为 TV King：窗口标题、exe 文件属性、Android 应用名、首页/设置页品牌区统一；应用图标与界面品牌图标改用新 SVG（浅蓝底 + 紫蓝电视 + 金色播放键）
+            - 主题覆盖窗口外框：Windows 标题栏（显示「TV King」那一行）跟随浅色/深色实时切换底色、文字色与边框色（Win11 精确自定义，旧系统退化为深浅模式）；Android 状态栏/导航栏同步主题
+            - 保持兼容：内部文件名/资产名（`kekys.exe`、`kekys-win-x64-v*.zip`、`kekys-android-v*.apk`）不变，v1.2.0 及更早版本可直接在软件内升级到本版本
 
             **校验和**：构建日志见本次 Actions 运行记录。
 

@@ -3,7 +3,7 @@ import 'dart:math' as math;
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
-/// 可可影视的语义色板（深 / 浅两套），按 Apple HIG 的「按角色命名、随外观切换」原则组织。
+/// TV King 的语义色板（深 / 浅两套），按 Apple HIG 的「按角色命名、随外观切换」原则组织。
 ///
 /// 设计主张（point of view）：**暖琥珀放映厅** —— 深色像熄灯的放映厅，海报是唯一的彩色内容，
 /// 琥珀色只留给「主操作 / 当前选中 / 播放进度」；浅色像白纸节目单，界面退到纸面，内容站前面。
@@ -237,8 +237,10 @@ class KekysSpace {
 
   static double gap(BuildContext context) => isCompactWidth(context) ? 12 : 16;
 
-  static const double radiusCard = 12;
-  static const double radiusControl = 10;
+  static const double radiusCard = 16;
+  static const double radiusControl = 12;
+  static const double radiusPanel = 20;
+  static const double radiusSheet = 24;
 }
 
 extension KekysContext on BuildContext {
@@ -405,6 +407,9 @@ class KekysTheme {
         inactiveTrackColor: p.progressTrack,
         thumbColor: p.accent,
         overlayColor: p.accent.withValues(alpha: 0.16),
+        trackHeight: 4,
+        thumbShape: const RoundSliderThumbShape(enabledThumbRadius: 6),
+        overlayShape: const RoundSliderOverlayShape(overlayRadius: 14),
       ),
       snackBarTheme: SnackBarThemeData(
         behavior: SnackBarBehavior.floating,
@@ -414,7 +419,7 @@ class KekysTheme {
         ),
         actionTextColor: KekysPalette.dark.accent,
         shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(12),
+          borderRadius: BorderRadius.circular(14),
           side: const BorderSide(color: Color(0xFF3A4252)),
         ),
       ),
@@ -422,7 +427,7 @@ class KekysTheme {
         backgroundColor: p.surface,
         surfaceTintColor: Colors.transparent,
         shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(14),
+          borderRadius: BorderRadius.circular(KekysSpace.radiusPanel),
           side: BorderSide(color: p.border),
         ),
         titleTextStyle: text.titleMedium,
@@ -432,7 +437,7 @@ class KekysTheme {
         waitDuration: const Duration(milliseconds: 400),
         decoration: BoxDecoration(
           color: const Color(0xFF2A303C),
-          borderRadius: BorderRadius.circular(8),
+          borderRadius: BorderRadius.circular(10),
           border: Border.all(color: const Color(0xFF3A4252)),
         ),
         textStyle: text.bodySmall?.copyWith(color: const Color(0xFFF5F7FA)),
@@ -441,7 +446,7 @@ class KekysTheme {
         thumbColor: WidgetStatePropertyAll(
           p.textTertiary.withValues(alpha: 0.45),
         ),
-        radius: const Radius.circular(4),
+        radius: const Radius.circular(6),
         thickness: WidgetStatePropertyAll(compact ? 4 : 6),
       ),
     );

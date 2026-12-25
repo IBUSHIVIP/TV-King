@@ -2,6 +2,6 @@
 <resources>
     <!-- 与 Flutter 深色色板 bg #0E1014 对齐：冷启动第一帧就是深色，不闪白。 -->
     <color name="kekys_window_bg">#0E1014</color>
-    <!-- 与桌面/安卓应用图标的底色一致（自适应图标背景层）。 -->
-    <color name="ic_launcher_background">#1C2131</color>
+    <!-- 与 TV King 应用图标外圈浅蓝底色（SVG 背景 #F7FBFF）一致（自适应图标背景层）。 -->
+    <color name="ic_launcher_background">#EEF6FF</color>
 </resources>

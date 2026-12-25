@@ -101,7 +101,7 @@ class VideoCardTile extends StatelessWidget {
                           ),
                           decoration: BoxDecoration(
                             color: Colors.black.withValues(alpha: 0.78),
-                            borderRadius: BorderRadius.circular(6),
+                            borderRadius: BorderRadius.circular(8),
                           ),
                           child: Text(
                             card.note,
@@ -185,7 +185,7 @@ class _SkeletonGridState extends State<SkeletonGrid>
     final reduceMotion = MediaQuery.disableAnimationsOf(context);
     final box = BoxDecoration(
       color: c.surfaceRaised,
-      borderRadius: BorderRadius.circular(10),
+      borderRadius: BorderRadius.circular(KekysSpace.radiusControl),
     );
     final grid = LayoutBuilder(
       builder: (context, constraints) => GridView.builder(

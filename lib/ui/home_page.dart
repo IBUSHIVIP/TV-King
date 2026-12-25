@@ -385,18 +385,42 @@ class _HomePageState extends State<HomePage> {
     return compact ? _buildCompactTopBar() : _buildWideTopBar();
   }
 
+  /// 品牌标识：附件 SVG 渲染出的图标（圆角矩形）+ 「TV King」名称。
+  Widget _brandLogo({required bool compact}) {
+    final size = compact ? 32.0 : 36.0;
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        ClipRRect(
+          borderRadius: BorderRadius.circular(compact ? 9 : 10),
+          child: Image.asset(
+            'assets/branding/tv_king_icon.png',
+            width: size,
+            height: size,
+            filterQuality: FilterQuality.medium,
+            excludeFromSemantics: true,
+          ),
+        ),
+        SizedBox(width: compact ? 6 : 8),
+        Text(
+          'TV King',
+          style: context.t.titleLarge?.copyWith(
+            fontSize: compact ? 20 : null,
+            letterSpacing: 0.2,
+          ),
+        ),
+      ],
+    );
+  }
+
   Widget _buildCompactTopBar() {
-    final c = context.c;
-    final t = context.t;
     return Padding(
       padding: const EdgeInsets.fromLTRB(16, 8, 8, 4),
       child: Column(
         children: [
           Row(
             children: [
-              Icon(Icons.live_tv_rounded, color: c.accentInk, size: 24),
-              const SizedBox(width: 6),
-              Text('可可影视', style: t.titleLarge?.copyWith(fontSize: 20)),
+              _brandLogo(compact: true),
               const SizedBox(width: 10),
               Expanded(
                 child: SizedBox(height: 44, child: _searchField(compact: true)),
@@ -451,15 +475,11 @@ class _HomePageState extends State<HomePage> {
   }
 
   Widget _buildWideTopBar() {
-    final c = context.c;
-    final t = context.t;
     return Padding(
       padding: const EdgeInsets.fromLTRB(24, 12, 24, 10),
       child: Row(
         children: [
-          Icon(Icons.live_tv_rounded, color: c.accentInk, size: 26),
-          const SizedBox(width: 8),
-          Text('可可影视', style: t.titleLarge),
+          _brandLogo(compact: false),
           const SizedBox(width: 22),
           Expanded(
             child: SingleChildScrollView(
@@ -725,14 +745,14 @@ class _HistoryChip extends StatelessWidget {
     final t = context.t;
     final compact = isCompactWidth(context);
     return InkWell(
-      borderRadius: BorderRadius.circular(18),
+      borderRadius: BorderRadius.circular(KekysSpace.radiusControl),
       onTap: onTap,
       child: Container(
         constraints: BoxConstraints(minHeight: compact ? 38 : 30),
         padding: EdgeInsets.only(left: 12, right: 2),
         decoration: BoxDecoration(
           color: c.surfaceRaised,
-          borderRadius: BorderRadius.circular(18),
+          borderRadius: BorderRadius.circular(KekysSpace.radiusControl),
           border: Border.all(color: c.border),
         ),
         child: Row(
@@ -750,7 +770,7 @@ class _HistoryChip extends StatelessWidget {
               button: true,
               label: '删除搜索历史 $label',
               child: InkWell(
-                borderRadius: BorderRadius.circular(16),
+                borderRadius: BorderRadius.circular(10),
                 onTap: onDelete,
                 child: Padding(
                   padding: EdgeInsets.all(compact ? 8 : 6),

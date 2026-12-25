@@ -1,6 +1,6 @@
-# 可可影视（Flutter 双端客户端 · 个人自用）
+# TV King（Flutter 双端客户端 · 个人自用）
 
-Flutter 单代码库，当前进度：**I7 完成**（Windows 免安装便携版 + Android，同一套代码；两个平台的发布包均由 GitHub Actions 构建，本地不打包；软件内可一键升级）。
+Flutter 单代码库，当前进度：**I8 完成**（Windows 免安装便携版 + Android，同一套代码；两个平台的发布包均由 GitHub Actions 构建，本地不打包；软件内可一键升级）。
 
 ## 已有功能（I1）
 
@@ -83,15 +83,28 @@ Flutter 单代码库，当前进度：**I7 完成**（Windows 免安装便携版
   - 播放页仍固定深色影厅色板（覆盖在视频上的控制层不随主题变化）
 - 单测新增 `test/i7_core_test.dart` 9 条（版本号比较、Release 解析选包、大小格式化、主题设置持久化与旧数据兼容），`flutter test` 共 43 条全过
 
+## I8 新增（播放控制栏 + 圆角矩形 UI + TV King 品牌 + 标题栏主题）
+
+- 版本 `1.3.0+8`，软件更名为 **TV King**（窗口标题、exe 属性、Android 应用名、首页 / 设置页品牌区同步；内部可执行文件名与发布资产名保持 `kekys*` 不变，保证旧版应用内升级兼容）
+- **新图标**：用户提供的 SVG（`assets/branding/tv_king_icon.svg`）渲染生成 Windows `app_icon.ico`（16–256 九尺寸）与 Android mipmap / 自适应图标，并作为应用内品牌图标（`assets/branding/tv_king_icon.png`）
+- **播放控制栏**（`lib/ui/widgets/player_controls.dart` + `player_page.dart`）固定在视频区域正上方居中：
+  - 宽屏两行：播放/暂停、快退/快进 10 秒、时间、进度条、全屏；音量滑块/静音、倍速、下一集、线路/选集
+  - 窄屏（手机 / 小窗）自动折成三行，按钮 ≥ 44dp，全部带 tooltip / 语义标签
+  - 播放中 3 秒无操作自动淡出；暂停、鼠标悬停控制栏、拖动进度条时保持显示；点击画面显示/隐藏
+  - 全屏：Windows 无边框铺满当前显示器，Esc / F / F11 或双击画面切换，退出恢复原位置与最大化状态；Android 沉浸式横屏全屏；全屏期间不写 `window.json`
+- **圆角矩形 UI**：卡片 16 / 控件 12 / 浮层 20 / 底部面板 24；全局 Slider 圆角轨道、SnackBar / Dialog / Tooltip / 滚动条同步圆角，海报、标签、骨架屏、收藏取消按钮等统一圆角矩形
+- **主题覆盖窗口外框**（`lib/core/window_theme.dart`）：Windows 标题栏（显示「TV King」那一行）随浅色/深色主题实时切换深浅模式、底色、文字色与边框色（Win11 自定义配色，旧系统自动退化为系统深浅底色）；Android 状态栏/导航栏同步主题
+- 单测新增 `test/player_controls_test.dart` 4 条（圆角刻度、宽屏回调齐全、320 宽窄屏不溢出、末集/全屏/无时长态），`flutter test` 共 48 条全过
+
 ## 发布流程（只走 GitHub）
 
-1. 修改 `pubspec.yaml` 的 `version`（如 `1.1.1+7`），同步 `lib/core/app_info.dart` 的 `kAppVersion` / `kAppBuild`
+1. 修改 `pubspec.yaml` 的 `version`（如 `1.3.1+9`），同步 `lib/core/app_info.dart` 的 `kAppVersion` / `kAppBuild`
 2. 本地只跑检查：`flutter analyze`、`flutter test`（本地不打包，Windows / Android 都不打）
 3. `git add -A && git commit -m "..." && git push origin main`
-4. 打标签并推送：`git tag -a v1.1.1 -m "可可影视 v1.1.1" && git push origin v1.1.1`
+4. 打标签并推送：`git tag -a v1.3.1 -m "TV King v1.3.1" && git push origin v1.3.1`
 5. 在 GitHub Actions 等「Windows & Android Release」跑完（`build-windows` → `build-android`），去 Releases 下载：
-   - Windows：`kekys-win-x64-v1.1.1.zip`
-   - Android：`kekys-android-v1.1.1.apk`
+   - Windows：`kekys-win-x64-v1.3.1.zip`
+   - Android：`kekys-android-v1.3.1.apk`
 6. Android 安装：手机允许「安装未知来源应用」后直接安装；同签名密钥下新版本可直接覆盖升级（不用卸载旧版）
 7. 已经装了旧版的设备**不用手动重新下载**：打开软件 → 右上角齿轮「设置与关于」→ 检查更新 →「下载并升级 / 下载并安装」（Windows 自动替换文件并重启；Android 调起系统安装器）
 
@@ -109,19 +122,22 @@ lib/
   core/app_info.dart         I5：应用名 / 版本号 / 仓库地址（与 pubspec.yaml 同步）
   core/app_log.dart          I5：日志落盘（logs\app.log，1 MB 轮转，保留 3 份）
   core/network_check.dart    I5：出口 IP 自检（ipip.net 文本/JSON 解析、大陆/境外判定）
-  core/window_memory.dart    I5：窗口位置/尺寸/最大化记忆（dart:ffi 调 user32.dll，window.json）
+  core/window_memory.dart    I5：窗口位置/尺寸/最大化记忆（dart:ffi 调 user32.dll，window.json）；I8：播放页无边框全屏
+  core/window_theme.dart     I8：Windows 标题栏跟随主题（dart:ffi 调 dwmapi.dll）
   core/app_paths.dart        I6：平台数据目录（Windows %APPDATA%\kekys / Android 应用私有目录）
   core/updater.dart          I7：应用内升级（检查 Release / 下载 / Windows 静默替换重启 / Android 调起安装器）
   data/site_parser.dart      站点 HTML 解析（选择器集中在本文件，改版只改这里）
   data/site_repository.dart  业务入口（频道/搜索/详情/播放地址）
-  ui/theme.dart              I6：深浅色语义色板、字号刻度、网格分档、主题构建
+  ui/theme.dart              I6/I8：深浅色语义色板、字号刻度、网格分档、圆角刻度、主题构建
   ui/home_page.dart          首页（频道 Tab + 搜索 + 搜索历史 + 海报网格 + 收藏/历史入口，双端响应式）
   ui/show_page.dart          I3：影视库筛选页（条件 chips + 网格 + 翻页）
   ui/library_page.dart       I4：我的片库（收藏 / 观看历史 / 一键续播 / 清空历史）
   ui/detail_page.dart        详情页（自动选线 + 续播横幅 + 线路成功率 + 收藏 + 线路/选集）
-  ui/player_page.dart        播放页（自动换线 + 连播 + 倍速/音量 + 断点续播 + 快捷键，固定深色色板）
+  ui/player_page.dart        播放页（自动换线 + 连播 + 倍速/音量 + 断点续播 + 快捷键 + 顶部控制栏/全屏）
   ui/settings_dialog.dart    I7：设置与关于（外观主题切换 / 检查更新与下载进度 / 关于信息）
   ui/widgets/common.dart     海报卡片、骨架屏、加载/错误/空态
+  ui/widgets/player_controls.dart  I8：播放页顶部悬浮圆角控制栏（宽屏两行 / 窄屏三行）
+  assets/branding/           I8：TV King SVG 原图与 512px 品牌图标 PNG
 android/                     I6：Android 工程（只在 GitHub Actions 打包）
 tool/smoke.dart              主链路冒烟脚本（不启动 UI）
 tool/show_smoke.dart         I3：影视库筛选/翻页冒烟脚本
@@ -130,6 +146,7 @@ test/local_store_test.dart   本地状态单元测试（8 条，含收藏/观看
 test/i5_core_test.dart       I5 单元测试（11 条：IP 自检解析/判定、窗口几何、日志落盘轮转）
 test/theme_test.dart         I6 单元测试（11 条：深浅色对比度 ≥4.5:1、主题扩展、控件高度、网格分档）
 test/i7_core_test.dart       I7 单元测试（9 条：版本比较、Release 选包、大小格式化、主题设置持久化）
+test/player_controls_test.dart  I8 控制栏 Widget 测试（4 条：圆角刻度、宽屏回调、窄屏不溢出、末集/全屏/无时长态）
 .github/workflows/ci.yml               CI：analyze + test
 .github/workflows/windows-release.yml  Windows & Android 发布：tag 触发构建 + 打包 zip/apk + GitHub Release
 ```
@@ -138,7 +155,7 @@ test/i7_core_test.dart       I7 单元测试（9 条：版本比较、Release �
 
 前置：Flutter 3.50.4（`C:\src\flutter`）、VS 2022 生成工具 + Windows SDK 10.0.26100。
 
-> 工程路径必须为纯英文（当前 `C:\Users\16515\Desktop\kekys`）。路径含中文（如 `影视`）时 Flutter 的 Windows 构建链会把路径读乱码，报 `app.dill` 读取失败。
+> 工程路径含中文（如 `影视`）时 Flutter 的本地 Windows 构建链可能报 `app.dill` 读取失败。当前工作区在 `C:\Users\16515\Desktop\影视\kekys`，本地只跑 `flutter analyze` / `flutter test`；Windows 正式构建只在 GitHub Actions（英文路径）执行。
 
 国内镜像环境变量（已写入用户环境变量）：
 
@@ -155,7 +172,7 @@ flutter pub get
 flutter run -d windows            # 调试运行（需要本地调试时用）
 dart run tool/smoke.dart          # 主链路冒烟（频道/搜索/详情/m3u8）
 dart run tool/show_smoke.dart     # 影视库筛选/翻页冒烟
-flutter test                      # 解析器 + 本地状态 + I5 + I6 + I7 单测（43 条）
+flutter test                      # 解析器 + 本地状态 + I5–I8 全量单测（48 条）
 flutter analyze
 ```
 

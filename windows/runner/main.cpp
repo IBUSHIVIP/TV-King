@@ -27,7 +27,7 @@ int APIENTRY wWinMain(_In_ HINSTANCE instance, _In_opt_ HINSTANCE prev,
   FlutterWindow window(project);
   Win32Window::Point origin(60, 40);
   Win32Window::Size size(1380, 880);
-  if (!window.Create(L"\u53EF\u53EF\u5F71\u89C6", origin, size)) {
+  if (!window.Create(L"TV King", origin, size)) {
     return EXIT_FAILURE;
   }
   window.SetQuitOnClose(true);

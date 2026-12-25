@@ -123,6 +123,106 @@ class WindowMemory {
   static int _hwnd = 0;
   static const bool _readOnly = false;
 
+  // 播放页沉浸全屏（无边框覆盖当前显示器）；退出时恢复原样式与位置。
+  static bool _fullscreen = false;
+  static int _savedStyle = 0;
+  static int _savedLeft = 0;
+  static int _savedTop = 0;
+  static int _savedWidth = 0;
+  static int _savedHeight = 0;
+  static bool _savedMaximized = false;
+
+  /// 当前是否处于播放页全屏（全屏期间的窗口尺寸不写入 window.json）。
+  static bool get isFullscreen => _fullscreen;
+
+  /// 取当前 Flutter 窗口句柄（找不到返回 0）；供标题栏主题 / 播放全屏复用。
+  static int currentWindowHandle() {
+    if (!Platform.isWindows) return 0;
+    if (_hwnd == 0) _hwnd = _findHwnd();
+    return _hwnd;
+  }
+
+  /// 进入 / 退出 Windows 无边框全屏，返回操作后是否处于全屏。
+  ///
+  /// 逻辑：记录窗口样式与正常位置（含是否最大化）→ 去掉标题栏/边框并铺满当前显示器 →
+  /// 退出时恢复样式与正常位置，之前是最大化则重新最大化。失败时保持原状态不变。
+  static bool setFullscreen(bool value) {
+    if (!Platform.isWindows) return false;
+    if (value == _fullscreen) return _fullscreen;
+    final api = _Win32.instance;
+    if (api == null) return _fullscreen;
+    final hwnd = currentWindowHandle();
+    if (hwnd == 0) return _fullscreen;
+    try {
+      if (value) {
+        final wp = calloc<_WINDOWPLACEMENT>();
+        try {
+          wp.ref.length = sizeOf<_WINDOWPLACEMENT>();
+          if (api.getWindowPlacement(hwnd, wp) == 0) return _fullscreen;
+          _savedLeft = wp.ref.normalLeft;
+          _savedTop = wp.ref.normalTop;
+          _savedWidth = wp.ref.normalRight - wp.ref.normalLeft;
+          _savedHeight = wp.ref.normalBottom - wp.ref.normalTop;
+          _savedMaximized = wp.ref.showCmd == 3; // SW_SHOWMAXIMIZED
+        } finally {
+          calloc.free(wp);
+        }
+        _savedStyle = api.getWindowLongPtr(hwnd, -16); // GWL_STYLE
+        var ml = 0, mt = 0, mr = 1920, mb = 1080;
+        final mon = api.monitorFromWindow(hwnd, 2); // MONITOR_DEFAULTTONEAREST
+        if (mon != 0) {
+          final mi = calloc<_MONITORINFO>();
+          try {
+            mi.ref.cbSize = sizeOf<_MONITORINFO>();
+            if (api.getMonitorInfoW(mon, mi) != 0) {
+              ml = mi.ref.monLeft;
+              mt = mi.ref.monTop;
+              mr = mi.ref.monRight;
+              mb = mi.ref.monBottom;
+            }
+          } finally {
+            calloc.free(mi);
+          }
+        }
+        // 去掉标题栏 / 边框 / 系统菜单，保留可见等样式并补上 WS_POPUP。
+        final popupStyle = ((_savedStyle & ~0x00CF0000) | 0x80000000) & 0xFFFFFFFF;
+        api.setWindowLongPtr(hwnd, -16, popupStyle);
+        api.setWindowPos(
+          hwnd,
+          0,
+          ml,
+          mt,
+          mr - ml,
+          mb - mt,
+          0x0020 | 0x0004 | 0x0010, // SWP_FRAMECHANGED | SWP_NOZORDER | SWP_NOACTIVATE
+        );
+        _fullscreen = true;
+        _debounce?.cancel();
+        AppLog.i('window', '进入全屏 ${mr - ml}x${mb - mt}（原窗口 ${_savedWidth}x$_savedHeight）');
+      } else {
+        if (_savedStyle != 0) {
+          api.setWindowLongPtr(hwnd, -16, _savedStyle);
+        }
+        api.setWindowPos(
+          hwnd,
+          0,
+          _savedLeft,
+          _savedTop,
+          _savedWidth,
+          _savedHeight,
+          0x0020 | 0x0004 | 0x0010,
+        );
+        if (_savedMaximized) api.showWindow(hwnd, 3); // SW_SHOWMAXIMIZED
+        _fullscreen = false;
+        _debounce?.cancel();
+        AppLog.i('window', '退出全屏，恢复窗口位置');
+      }
+    } catch (e) {
+      AppLog.w('window', '切换全屏失败: $e');
+    }
+    return _fullscreen;
+  }
+
   /// 启动恢复时发现上次是最大化：此时原生窗口还没被 Flutter 首帧 Show 出来，
   /// 立刻 ShowWindow(SW_MAXIMIZE) 会被随后的 Show(SW_SHOWNORMAL) 覆盖，
   /// 所以要等首帧显示之后再调用 [applyPendingMaximize]。
@@ -277,14 +377,14 @@ class WindowMemory {
 
   /// 窗口尺寸/位置变化时（didChangeMetrics）防抖保存。
   static void scheduleSave() {
-    if (!Platform.isWindows || _readOnly) return;
+    if (!Platform.isWindows || _readOnly || _fullscreen) return;
     _debounce?.cancel();
     _debounce = Timer(const Duration(milliseconds: 500), _captureAndSave);
   }
 
   /// 退出前立即保存一次。
   static Future<void> saveNow() async {
-    if (!Platform.isWindows || _readOnly) return;
+    if (!Platform.isWindows || _readOnly || _fullscreen) return;
     _saveNotBefore = null;
     _debounce?.cancel();
     _captureAndSave();
@@ -299,6 +399,7 @@ class WindowMemory {
 
   static void _captureAndSave() {
     try {
+      if (_fullscreen) return;
       final notBefore = _saveNotBefore;
       if (notBefore != null && DateTime.now().isBefore(notBefore)) return;
       final api = _Win32.instance;
@@ -438,6 +539,15 @@ typedef _GetMonitorInfoWNative =
     Int32 Function(IntPtr hMonitor, Pointer<_MONITORINFO> lpmi);
 typedef _GetMonitorInfoWDart =
     int Function(int hMonitor, Pointer<_MONITORINFO> lpmi);
+typedef _MonitorFromWindowNative =
+    IntPtr Function(IntPtr hwnd, Uint32 dwFlags);
+typedef _MonitorFromWindowDart = int Function(int hwnd, int dwFlags);
+typedef _GetWindowLongPtrWNative = IntPtr Function(IntPtr hWnd, Int32 nIndex);
+typedef _GetWindowLongPtrWDart = int Function(int hWnd, int nIndex);
+typedef _SetWindowLongPtrWNative =
+    IntPtr Function(IntPtr hWnd, Int32 nIndex, IntPtr dwNewLong);
+typedef _SetWindowLongPtrWDart =
+    int Function(int hWnd, int nIndex, int dwNewLong);
 
 class _Win32 {
   _Win32._(DynamicLibrary lib)
@@ -468,6 +578,19 @@ class _Win32 {
       getMonitorInfoW = lib
           .lookupFunction<_GetMonitorInfoWNative, _GetMonitorInfoWDart>(
             'GetMonitorInfoW',
+          ),
+      monitorFromWindow = lib
+          .lookupFunction<_MonitorFromWindowNative, _MonitorFromWindowDart>(
+            'MonitorFromWindow',
+          ),
+      // Windows x64 / arm64 下 LONG_PTR 为 64 位，统一用 GetWindowLongPtrW / SetWindowLongPtrW。
+      getWindowLongPtr = lib
+          .lookupFunction<_GetWindowLongPtrWNative, _GetWindowLongPtrWDart>(
+            'GetWindowLongPtrW',
+          ),
+      setWindowLongPtr = lib
+          .lookupFunction<_SetWindowLongPtrWNative, _SetWindowLongPtrWDart>(
+            'SetWindowLongPtrW',
           );
 
   static _Win32? _instance;
@@ -493,4 +616,7 @@ class _Win32 {
   final int Function(int) isZoomed;
   final int Function(Pointer<_RECT>, int) monitorFromRect;
   final int Function(int, Pointer<_MONITORINFO>) getMonitorInfoW;
+  final int Function(int, int) monitorFromWindow;
+  final int Function(int, int) getWindowLongPtr;
+  final int Function(int, int, int) setWindowLongPtr;
 }

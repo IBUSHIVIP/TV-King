@@ -135,7 +135,7 @@ class _SettingsDialogState extends State<_SettingsDialog> {
         if (!mounted) return;
         setState(() {
           _downloading = false;
-          _status = '已调起系统安装程序，请按提示完成安装；安装完成后重新打开可可影视即可。';
+          _status = '已调起系统安装程序，请按提示完成安装；安装完成后重新打开 TV King 即可。';
         });
       }
     } catch (e) {
@@ -182,8 +182,17 @@ class _SettingsDialogState extends State<_SettingsDialog> {
         actionsPadding: EdgeInsets.fromLTRB(horizontal, 0, horizontal, 12),
         title: Row(
           children: [
-            Icon(Icons.settings_rounded, color: c.accentInk, size: 24),
-            const SizedBox(width: 8),
+            ClipRRect(
+              borderRadius: BorderRadius.circular(8),
+              child: Image.asset(
+                'assets/branding/tv_king_icon.png',
+                width: 30,
+                height: 30,
+                filterQuality: FilterQuality.medium,
+                excludeFromSemantics: true,
+              ),
+            ),
+            const SizedBox(width: 9),
             Expanded(child: Text('设置与关于')),
           ],
         ),
@@ -323,7 +332,7 @@ class _SettingsDialogState extends State<_SettingsDialog> {
                         if (_downloading) ...[
                           const SizedBox(height: 12),
                           ClipRRect(
-                            borderRadius: BorderRadius.circular(3),
+                            borderRadius: BorderRadius.circular(4),
                             child: LinearProgressIndicator(
                               value: _total > 0
                                   ? (_received / _total).clamp(0.0, 1.0)
@@ -377,7 +386,7 @@ class _SettingsDialogState extends State<_SettingsDialog> {
                     ),
                     decoration: BoxDecoration(
                       color: c.dangerSurface,
-                      borderRadius: BorderRadius.circular(8),
+                      borderRadius: BorderRadius.circular(10),
                       border: Border.all(color: c.dangerBorder),
                     ),
                     child: Text(
@@ -402,15 +411,41 @@ class _SettingsDialogState extends State<_SettingsDialog> {
 
                 // ---------------- 关于 ----------------
                 _SectionLabel('关于', style: labelStyle),
-                const SizedBox(height: 4),
-                Text(
-                  '$kAppName  ${appVersionLabel()}',
-                  style: t.titleSmall?.copyWith(fontSize: compact ? 15.5 : 15),
-                ),
-                const SizedBox(height: 4),
-                Text(
-                  '$platformText · 国内 IP 直连 · 仅供个人学习与自用',
-                  style: t.bodySmall?.copyWith(color: c.textSecondary),
+                const SizedBox(height: 8),
+                Row(
+                  children: [
+                    ClipRRect(
+                      borderRadius: BorderRadius.circular(11),
+                      child: Image.asset(
+                        'assets/branding/tv_king_icon.png',
+                        width: 46,
+                        height: 46,
+                        filterQuality: FilterQuality.medium,
+                        excludeFromSemantics: true,
+                      ),
+                    ),
+                    const SizedBox(width: 11),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            '$kAppName  ${appVersionLabel()}',
+                            style: t.titleSmall?.copyWith(
+                              fontSize: compact ? 15.5 : 15,
+                            ),
+                          ),
+                          const SizedBox(height: 3),
+                          Text(
+                            '$platformText · 国内 IP 直连 · 仅供个人学习与自用',
+                            style: t.bodySmall?.copyWith(
+                              color: c.textSecondary,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
                 ),
                 const SizedBox(height: 12),
                 Text('出口 IP', style: labelStyle),

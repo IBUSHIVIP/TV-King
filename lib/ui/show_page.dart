@@ -311,7 +311,7 @@ class _FilterChip extends StatelessWidget {
       selected: active,
       label: label,
       child: InkWell(
-        borderRadius: BorderRadius.circular(8),
+        borderRadius: BorderRadius.circular(KekysSpace.radiusControl),
         onTap: onTap,
         child: Container(
           constraints: BoxConstraints(minHeight: compact ? 40 : 30),
@@ -322,7 +322,7 @@ class _FilterChip extends StatelessWidget {
           ),
           decoration: BoxDecoration(
             color: active ? c.accent : c.surfaceRaised,
-            borderRadius: BorderRadius.circular(8),
+            borderRadius: BorderRadius.circular(KekysSpace.radiusControl),
             border: Border.all(color: active ? c.accent : c.border),
           ),
           child: Row(

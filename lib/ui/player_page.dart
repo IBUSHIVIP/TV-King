@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:io' show Platform;
 
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
@@ -8,9 +9,12 @@ import 'package:media_kit_video/media_kit_video.dart';
 import '../core/app_log.dart';
 import '../core/local_store.dart';
 import '../core/models.dart';
+import '../core/window_memory.dart';
+import '../core/window_theme.dart';
 import '../data/site_repository.dart';
 import 'theme.dart';
 import 'widgets/common.dart';
+import 'widgets/player_controls.dart';
 
 /// 播放页：负责「线路自动换线 + 连播 + 倍速/音量记忆 + 断点续播 + 页内换线路/换集」。
 ///
@@ -63,6 +67,17 @@ class _PlayerPageState extends State<PlayerPage> {
   Duration _duration = Duration.zero;
   DateTime _lastProgressSave = DateTime.fromMillisecondsSinceEpoch(0);
 
+  // I8：顶部悬浮控制栏状态
+  bool _playing = false;
+  bool _buffering = false;
+  bool _controlsVisible = true;
+  bool _barHovered = false;
+  bool _dragging = false;
+  double? _dragMs;
+  bool _fullscreen = false;
+  Duration _position = Duration.zero;
+  Timer? _hideTimer;
+
   PlaySource get _source => widget.detail.sources[_sourceIndex];
   Episode get _episode => _source.episodes[_episodeIndex];
 
@@ -79,6 +94,16 @@ class _PlayerPageState extends State<PlayerPage> {
   @override
   void dispose() {
     _session++;
+    _hideTimer?.cancel();
+    if (_fullscreen) {
+      if (Platform.isWindows) {
+        WindowMemory.setFullscreen(false);
+        WindowTheme.reapply();
+      } else {
+        unawaited(SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge));
+        unawaited(SystemChrome.setPreferredOrientations(const []));
+      }
+    }
     HardwareKeyboard.instance.removeHandler(_handleKey);
     for (final sub in _subs) {
       sub.cancel();
@@ -119,9 +144,26 @@ class _PlayerPageState extends State<PlayerPage> {
       }
     }));
     _subs.add(player.stream.duration.listen((d) {
-      _duration = d;
+      if (mounted && d != _duration) {
+        setState(() => _duration = d);
+      }
     }));
     _subs.add(player.stream.position.listen(_onPosition));
+    _subs.add(player.stream.playing.listen((v) {
+      if (!mounted) return;
+      if (_playing != v) setState(() => _playing = v);
+      if (v) {
+        _scheduleHide();
+      } else {
+        _hideTimer?.cancel();
+        if (!_controlsVisible) setState(() => _controlsVisible = true);
+      }
+    }));
+    _subs.add(player.stream.buffering.listen((v) {
+      if (mounted && _buffering != v) {
+        setState(() => _buffering = v);
+      }
+    }));
     _subs.add(player.stream.completed.listen((done) {
       if (done) _onCompleted();
     }));
@@ -129,7 +171,11 @@ class _PlayerPageState extends State<PlayerPage> {
   }
 
   void _onPosition(Duration p) {
-    if (_loading || !mounted || p <= Duration.zero) return;
+    if (!mounted) return;
+    if (!_dragging && p != _position) {
+      setState(() => _position = p);
+    }
+    if (_loading || p <= Duration.zero) return;
     final now = DateTime.now();
     if (now.difference(_lastProgressSave).inSeconds < 3) return;
     _lastProgressSave = now;
@@ -143,6 +189,111 @@ class _PlayerPageState extends State<PlayerPage> {
       positionMs: p.inMilliseconds,
       durationMs: _duration.inMilliseconds,
     );
+  }
+
+  // ---------------------------------------------------------------------------
+  // I8：顶部悬浮控制栏（自动隐藏 / 拖动进度 / 全屏）
+  // ---------------------------------------------------------------------------
+
+  void _scheduleHide() {
+    _hideTimer?.cancel();
+    if (!mounted || !_playing || _barHovered || _dragging) return;
+    _hideTimer = Timer(const Duration(seconds: 3), () {
+      if (mounted && _playing && !_barHovered && !_dragging) {
+        setState(() => _controlsVisible = false);
+      }
+    });
+  }
+
+  void _showControls({bool autoHide = true}) {
+    _hideTimer?.cancel();
+    if (mounted && !_controlsVisible) {
+      setState(() => _controlsVisible = true);
+    }
+    if (autoHide) _scheduleHide();
+  }
+
+  void _toggleControls() {
+    if (_controlsVisible) {
+      _hideTimer?.cancel();
+      setState(() => _controlsVisible = false);
+    } else {
+      _showControls();
+    }
+  }
+
+  void _onBarHover(bool hovered) {
+    _barHovered = hovered;
+    if (hovered) {
+      _hideTimer?.cancel();
+      if (mounted && !_controlsVisible) setState(() => _controlsVisible = true);
+    } else {
+      _scheduleHide();
+    }
+  }
+
+  void _togglePlayPause() {
+    final player = _player;
+    if (player == null || _loading || _fatalError != null) return;
+    player.playOrPause();
+    _showControls();
+  }
+
+  void _seekRelative(int seconds) {
+    final player = _player;
+    if (player == null || _loading || _fatalError != null) return;
+    var target = _position + Duration(seconds: seconds);
+    if (target < Duration.zero) target = Duration.zero;
+    if (_duration > Duration.zero && target > _duration) target = _duration;
+    player.seek(target);
+    setState(() => _position = target);
+    _showControls();
+  }
+
+  void _onSeekStart(double ms) {
+    _hideTimer?.cancel();
+    setState(() {
+      _dragging = true;
+      _dragMs = ms;
+    });
+  }
+
+  void _onSeekChanged(double ms) {
+    setState(() => _dragMs = ms);
+  }
+
+  void _onSeekEnd(double ms) {
+    final target = Duration(milliseconds: ms.round());
+    _player?.seek(target);
+    setState(() {
+      _dragging = false;
+      _dragMs = null;
+      _position = target;
+    });
+    _showControls();
+  }
+
+  Future<void> _toggleFullscreen() async {
+    final next = !_fullscreen;
+    if (Platform.isWindows) {
+      final ok = WindowMemory.setFullscreen(next);
+      if (mounted) setState(() => _fullscreen = ok);
+      if (ok && !next) WindowTheme.reapply();
+    } else {
+      if (!mounted) return;
+      setState(() => _fullscreen = next);
+      if (next) {
+        await SystemChrome.setEnabledSystemUIMode(SystemUiMode.immersiveSticky);
+        await SystemChrome.setPreferredOrientations([
+          DeviceOrientation.landscapeLeft,
+          DeviceOrientation.landscapeRight,
+        ]);
+      } else {
+        await SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
+        await SystemChrome.setPreferredOrientations(const []);
+      }
+    }
+    _showControls();
   }
 
   void _onCompleted() {
@@ -189,7 +340,14 @@ class _PlayerPageState extends State<PlayerPage> {
       _playerError = null;
       _url = null;
       _status = '正在解析播放地址（${source.name} · ${episode.title}）…';
+      _playing = false;
+      _buffering = false;
+      _position = Duration.zero;
+      _duration = Duration.zero;
+      _dragging = false;
+      _dragMs = null;
     });
+    _hideTimer?.cancel();
 
     String? url;
     try {
@@ -263,7 +421,9 @@ class _PlayerPageState extends State<PlayerPage> {
     setState(() {
       _loading = false;
       _playerError = null;
+      _controlsVisible = true;
     });
+    _showControls();
     await _maybeResume(player, source, eIdx, prevRecord, session);
   }
 
@@ -352,6 +512,7 @@ class _PlayerPageState extends State<PlayerPage> {
     _player?.setRate(next);
     widget.store.setRate(next);
     setState(() => _speed = next);
+    _showControls();
   }
 
   String _speedLabel(double v) {
@@ -366,6 +527,7 @@ class _PlayerPageState extends State<PlayerPage> {
     _player?.setVolume(v);
     widget.store.setVolume(v);
     setState(() => _volume = v);
+    _showControls();
   }
 
   void _toggleMute() {
@@ -377,32 +539,33 @@ class _PlayerPageState extends State<PlayerPage> {
     } else {
       _setVolume(_lastNonZeroVolume > 1 ? _lastNonZeroVolume : 100);
     }
+    _showControls();
   }
 
   // ---------------------------------------------------------------------------
   // 键盘快捷键（桌面端）：空格 播放/暂停，←/→ 快退/快进 10 秒，
-  // ↑/↓ 音量 ±5，M 静音，N 下一集。
+  // ↑/↓ 音量 ±5，M 静音，N 下一集，F/F11 全屏，Esc 退出全屏。
   // ---------------------------------------------------------------------------
 
   bool _handleKey(KeyEvent event) {
     if (event is! KeyDownEvent) return false;
+    final key = event.logicalKey;
+    if (key == LogicalKeyboardKey.escape && _fullscreen) {
+      unawaited(_toggleFullscreen());
+      return true;
+    }
     final player = _player;
     if (_loading || _fatalError != null || player == null) return false;
-    final key = event.logicalKey;
     if (key == LogicalKeyboardKey.space) {
-      player.playOrPause();
+      _togglePlayPause();
       return true;
     }
     if (key == LogicalKeyboardKey.arrowLeft) {
-      final target = player.state.position - const Duration(seconds: 10);
-      player.seek(target < Duration.zero ? Duration.zero : target);
+      _seekRelative(-10);
       return true;
     }
     if (key == LogicalKeyboardKey.arrowRight) {
-      var target = player.state.position + const Duration(seconds: 10);
-      var total = player.state.duration;
-      if (total > Duration.zero && target > total) target = total;
-      player.seek(target);
+      _seekRelative(10);
       return true;
     }
     if (key == LogicalKeyboardKey.arrowUp) {
@@ -423,6 +586,10 @@ class _PlayerPageState extends State<PlayerPage> {
       }
       return true;
     }
+    if (key == LogicalKeyboardKey.keyF || key == LogicalKeyboardKey.f11) {
+      unawaited(_toggleFullscreen());
+      return true;
+    }
     return false;
   }
 
@@ -434,13 +601,16 @@ class _PlayerPageState extends State<PlayerPage> {
     final detail = widget.detail;
     final compact = isCompactWidth(context);
     final maxHeight = MediaQuery.sizeOf(context).height * (compact ? 0.72 : 0.8);
+    _hideTimer?.cancel();
     showModalBottomSheet<void>(
       context: context,
       backgroundColor: _p.surface,
       showDragHandle: true,
       isScrollControlled: true,
       shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(14)),
+        borderRadius: BorderRadius.vertical(
+          top: Radius.circular(KekysSpace.radiusSheet),
+        ),
       ),
       builder: (sheetCtx) {
         return Theme(
@@ -506,7 +676,9 @@ class _PlayerPageState extends State<PlayerPage> {
           ),
         );
       },
-    );
+    ).whenComplete(() {
+      if (mounted) _showControls();
+    });
   }
 
   // ---------------------------------------------------------------------------
@@ -516,21 +688,35 @@ class _PlayerPageState extends State<PlayerPage> {
   @override
   Widget build(BuildContext context) {
     final compact = isCompactWidth(context);
-    return Theme(
-      data: KekysTheme.build(palette: _p, compact: compact),
-      child: Scaffold(
-        backgroundColor: Colors.black,
-        body: SafeArea(
-          child: Column(
-            children: [
-              _buildTopBar(compact),
-              Expanded(child: _buildContent()),
-              if (!compact &&
-                  _url != null &&
-                  _fatalError == null &&
-                  !_loading)
-                _buildUrlBar(),
-            ],
+    return AnnotatedRegion<SystemUiOverlayStyle>(
+      value: systemUiStyleFor(_p),
+      child: Theme(
+        data: KekysTheme.build(palette: _p, compact: compact),
+        child: PopScope(
+          canPop: !_fullscreen,
+          onPopInvokedWithResult: (didPop, result) {
+            if (!didPop && _fullscreen) unawaited(_toggleFullscreen());
+          },
+          child: Scaffold(
+            backgroundColor: Colors.black,
+            body: SafeArea(
+              top: !_fullscreen,
+              bottom: !_fullscreen,
+              left: !_fullscreen,
+              right: !_fullscreen,
+              child: Column(
+                children: [
+                  if (!_fullscreen) _buildTopBar(compact),
+                  Expanded(child: _buildContent(compact)),
+                  if (!_fullscreen &&
+                      !compact &&
+                      _url != null &&
+                      _fatalError == null &&
+                      !_loading)
+                    _buildUrlBar(),
+                ],
+              ),
+            ),
           ),
         ),
       ),
@@ -714,7 +900,7 @@ class _PlayerPageState extends State<PlayerPage> {
     );
   }
 
-  Widget _buildContent() {
+  Widget _buildContent(bool compact) {
     if (_fatalError != null) {
       return ErrorView(
         message: _fatalError!,
@@ -733,12 +919,102 @@ class _PlayerPageState extends State<PlayerPage> {
     if (controller == null) {
       return const LoadingView(text: '正在启动播放器…');
     }
+    final reduceMotion = MediaQuery.disableAnimationsOf(context);
+    final shownMs = _dragMs?.round() ?? _position.inMilliseconds;
+    final canNext =
+        !_loading &&
+        _fatalError == null &&
+        _episodeIndex + 1 < _source.episodes.length;
     return Stack(
       children: [
         Positioned.fill(
-          child: Video(
-            controller: controller,
-            controls: MaterialVideoControls,
+          child: MouseRegion(
+            cursor: _controlsVisible
+                ? MouseCursor.defer
+                : SystemMouseCursors.none,
+            onHover: (_) => _showControls(),
+            child: GestureDetector(
+              behavior: HitTestBehavior.opaque,
+              onTap: _toggleControls,
+              onDoubleTap: () => unawaited(_toggleFullscreen()),
+              child: Video(
+                controller: controller,
+                controls: NoVideoControls,
+                fill: Colors.black,
+              ),
+            ),
+          ),
+        ),
+        if (_buffering)
+          Positioned.fill(
+            child: IgnorePointer(
+              child: Center(
+                child: Container(
+                  width: 48,
+                  height: 48,
+                  padding: const EdgeInsets.all(12),
+                  decoration: BoxDecoration(
+                    color: const Color(0xD91B1F29),
+                    borderRadius: BorderRadius.circular(14),
+                    border: Border.all(color: const Color(0x33FFFFFF)),
+                  ),
+                  child: CircularProgressIndicator(
+                    strokeWidth: 2.4,
+                    color: _p.accent,
+                  ),
+                ),
+              ),
+            ),
+          ),
+        // I8：控制栏固定在视频区域正上方居中（圆角矩形浮层，播放时自动淡出）。
+        Positioned(
+          top: 10,
+          left: 0,
+          right: 0,
+          child: IgnorePointer(
+            ignoring: !_controlsVisible,
+            child: AnimatedOpacity(
+              opacity: _controlsVisible ? 1 : 0,
+              duration: reduceMotion
+                  ? Duration.zero
+                  : const Duration(milliseconds: 180),
+              curve: Curves.easeOut,
+              child: Center(
+                child: Padding(
+                  padding: EdgeInsets.symmetric(horizontal: compact ? 8 : 16),
+                  child: ConstrainedBox(
+                    constraints: const BoxConstraints(maxWidth: 760),
+                    child: PlayerControlBar(
+                      playing: _playing,
+                      positionMs: shownMs,
+                      durationMs: _duration.inMilliseconds,
+                      volume: _volume,
+                      speedLabel: _speedLabel(_speed),
+                      canNext: canNext,
+                      fullscreen: _fullscreen,
+                      onPlayPause: _togglePlayPause,
+                      onSeekStart: _onSeekStart,
+                      onSeekChanged: _onSeekChanged,
+                      onSeekEnd: _onSeekEnd,
+                      onSeekBackward: () => _seekRelative(-10),
+                      onSeekForward: () => _seekRelative(10),
+                      onVolumeChanged: _setVolume,
+                      onToggleMute: _toggleMute,
+                      onCycleSpeed: _cycleSpeed,
+                      onNextEpisode: () =>
+                          _switchTo(_sourceIndex, _episodeIndex + 1),
+                      onOpenPicker: () {
+                        _showControls(autoHide: false);
+                        _openPicker();
+                      },
+                      onToggleFullscreen: () =>
+                          unawaited(_toggleFullscreen()),
+                      onHoverChanged: _onBarHover,
+                    ),
+                  ),
+                ),
+              ),
+            ),
           ),
         ),
         if (_playerError != null)
@@ -750,7 +1026,9 @@ class _PlayerPageState extends State<PlayerPage> {
               padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
               decoration: BoxDecoration(
                 color: Colors.black.withValues(alpha: 0.82),
-                borderRadius: BorderRadius.circular(8),
+                borderRadius: BorderRadius.circular(
+                  KekysSpace.radiusControl,
+                ),
                 border: Border.all(
                   color: const Color(0xFFFF8F8F).withValues(alpha: 0.6),
                 ),
@@ -771,30 +1049,39 @@ class _PlayerPageState extends State<PlayerPage> {
   }
 
   Widget _buildUrlBar() {
-    return Container(
-      color: _p.bg,
-      padding: const EdgeInsets.fromLTRB(16, 6, 16, 8),
-      width: double.infinity,
-      child: Row(
-        children: [
-          const Text(
-            'm3u8',
-            style: TextStyle(fontSize: 11.5, color: Color(0xFF9AA3B2)),
-          ),
-          const SizedBox(width: 8),
-          Expanded(
-            child: SelectableText(
-              _url!,
-              maxLines: 1,
-              style: const TextStyle(fontSize: 11.5, color: Color(0xFFC3CAD5)),
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(12, 2, 12, 10),
+      child: Container(
+        padding: const EdgeInsets.fromLTRB(12, 7, 12, 7),
+        decoration: BoxDecoration(
+          color: _p.surface,
+          borderRadius: BorderRadius.circular(KekysSpace.radiusControl),
+          border: Border.all(color: _p.border),
+        ),
+        child: Row(
+          children: [
+            const Text(
+              'm3u8',
+              style: TextStyle(fontSize: 11.5, color: Color(0xFF9AA3B2)),
             ),
-          ),
-          const SizedBox(width: 16),
-          const Text(
-            '空格 播放/暂停 · ←/→ 10秒 · ↑/↓ 音量 · M 静音 · N 下一集',
-            style: TextStyle(fontSize: 11.5, color: Color(0xFF9AA3B2)),
-          ),
-        ],
+            const SizedBox(width: 8),
+            Expanded(
+              child: SelectableText(
+                _url!,
+                maxLines: 1,
+                style: const TextStyle(
+                  fontSize: 11.5,
+                  color: Color(0xFFC3CAD5),
+                ),
+              ),
+            ),
+            const SizedBox(width: 16),
+            const Text(
+              '空格 播放/暂停 · F 全屏 · ←/→ 10秒 · ↑/↓ 音量 · M 静音 · N 下一集',
+              style: TextStyle(fontSize: 11.5, color: Color(0xFF9AA3B2)),
+            ),
+          ],
+        ),
       ),
     );
   }

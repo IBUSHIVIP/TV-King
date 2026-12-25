@@ -221,9 +221,13 @@ class _LibraryPageState extends State<LibraryPage> {
                       message: '取消收藏',
                       child: Material(
                         color: Colors.black.withValues(alpha: 0.72),
-                        shape: const CircleBorder(),
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(10),
+                        ),
                         child: InkWell(
-                          customBorder: const CircleBorder(),
+                          customBorder: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(10),
+                          ),
                           onTap: () {
                             setState(() => widget.store.removeFavorite(f.id));
                           },
@@ -357,7 +361,7 @@ class _HistoryTile extends StatelessWidget {
         ? '看到 ${formatPlaybackTime(rec.positionMs)} / ${formatPlaybackTime(rec.durationMs)}'
         : '看到 ${formatPlaybackTime(rec.positionMs)}';
     final poster = ClipRRect(
-      borderRadius: BorderRadius.circular(8),
+      borderRadius: BorderRadius.circular(10),
       child: SizedBox(
         width: compact ? 68 : 80,
         height: compact ? 102 : 120,
@@ -368,7 +372,7 @@ class _HistoryTile extends StatelessWidget {
     final metaText =
         '${rec.sourceName} · 第 ${rec.episodeIndex + 1} 集 · $progressText';
     final progressBar = ClipRRect(
-      borderRadius: BorderRadius.circular(3),
+      borderRadius: BorderRadius.circular(4),
       child: LinearProgressIndicator(
         value: progress,
         minHeight: 4,
@@ -384,7 +388,7 @@ class _HistoryTile extends StatelessWidget {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             InkWell(
-              borderRadius: BorderRadius.circular(8),
+              borderRadius: BorderRadius.circular(10),
               onTap: () => onOpen(false),
               child: poster,
             ),

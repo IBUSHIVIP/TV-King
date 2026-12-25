@@ -556,7 +556,7 @@ class Updater {
       if (!canInstall) {
         await _channel.invokeMethod<void>('openInstallSettings');
         throw const UpdateException(
-          '请先在系统设置中允许「可可影视」安装未知应用，返回后再点一次「下载并安装」。',
+          '请先在系统设置中允许「TV King」安装未知应用，返回后再点一次「下载并安装」。',
         );
       }
       await _channel.invokeMethod<void>('installApk', {'path': apk.path});
