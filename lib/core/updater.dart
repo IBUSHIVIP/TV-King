@@ -10,8 +10,8 @@ import 'app_log.dart';
 import 'app_paths.dart';
 import 'window_memory.dart';
 
-/// 应用内升级（I7）：检查 GitHub 最新 Release → 下载对应平台产物 → 静默替换并重启（Windows）
-/// 或调起系统安装器（Android）。
+/// 应用内升级（I7/I9）：检查 GitHub 最新 Release → 下载对应平台产物 →
+/// Windows 下载单文件免安装 exe 并交给新版启动器解压重启，Android 调起系统安装器。
 ///
 /// 网络策略：站点业务流量必须国内直连（见 `SiteClient`）；GitHub 访问单独处理——
 /// Windows 上若系统代理（如 Clash）已开启则优先走系统代理，失败再回退直连：
@@ -48,6 +48,13 @@ class UpdateException implements Exception {
   String toString() => message;
 }
 
+/// Windows 单文件免安装版资产命名：`TVKing-win-x64-v1.4.0.exe`。
+const String windowsPortableAssetPrefix = 'TVKing-win-x64-v';
+const String windowsPortableAssetSuffix = '.exe';
+
+/// Windows 单文件启动器的最小合理体积（低于 1 MB 视为无效，避免误把错误页当 exe）。
+const int kMinWindowsPortableBytes = 1024 * 1024;
+
 /// 语义化版本比较（只比较数字段；`v1.2.0` 与 `1.2.0` 等价，缺位按 0 处理）。
 /// 返回 <0 表示 a 更旧，0 相等，>0 表示 a 更新。
 int compareVersions(String a, String b) {
@@ -82,12 +89,12 @@ UpdateInfo? parseLatestRelease(
   if (version.isEmpty) return null;
 
   final prefix = switch (platform) {
-    'windows' => 'kekys-win-x64-v',
+    'windows' => windowsPortableAssetPrefix,
     'android' => 'kekys-android-v',
     _ => '',
   };
   final suffix = switch (platform) {
-    'windows' => '.zip',
+    'windows' => windowsPortableAssetSuffix,
     'android' => '.apk',
     _ => '',
   };
@@ -140,47 +147,25 @@ String formatBytes(int bytes) {
       : '${value.toStringAsFixed(1)} ${units[unit]}';
 }
 
-/// 生成 Windows 免安装版「退出后替换文件并重启」的 PowerShell 脚本（隐藏运行）。
-/// 逻辑：等待旧进程退出 → 最多重试 15 次把 [srcDir] 下的文件覆盖到 [dstDir] →
-/// 写日志 → 启动 [exePath]；失败也会尝试重新启动旧版本并在日志里记录原因。
-String buildWindowsApplyScript({
-  required int pid,
-  required String srcDir,
-  required String dstDir,
-  required String exePath,
-  required String logPath,
-}) {
-  String psq(String v) => "'${v.replaceAll("'", "''")}'";
-  final lines = <String>[
-    r"$ErrorActionPreference = 'Stop'",
-    '\$pidToWait = $pid',
-    r'$deadline = (Get-Date).AddSeconds(30)',
-    r'while ((Get-Process -Id $pidToWait -ErrorAction SilentlyContinue) -and ((Get-Date) -lt $deadline)) { Start-Sleep -Milliseconds 250 }',
-    'Start-Sleep -Milliseconds 900',
-    '\$src = ${psq(srcDir)}',
-    '\$dst = ${psq(dstDir)}',
-    '\$exe = ${psq(exePath)}',
-    '\$log = ${psq(logPath)}',
-    'try {',
-    r'  for ($i = 0; $i -lt 15; $i++) {',
-    '    try {',
-    r"      Copy-Item -Path (Join-Path $src '*') -Destination $dst -Recurse -Force -ErrorAction Stop",
-    '      break',
-    '    } catch {',
-    r'      if ($i -eq 14) { throw }',
-    '      Start-Sleep -Milliseconds 500',
-    '    }',
-    '  }',
-    r'  "OK $(Get-Date -Format o)" | Out-File -FilePath $log -Encoding utf8',
-    r'  Start-Process -FilePath $exe -WorkingDirectory $dst',
-    '} catch {',
-    r'  "FAIL $_" | Out-File -FilePath $log -Encoding utf8 -Append',
-    r'  try { Start-Process -FilePath $exe -WorkingDirectory $dst } catch {}',
-    '  exit 1',
-    '}',
-  ];
-  return '\uFEFF${lines.join('\r\n')}\r\n';
+/// 判断下载到的文件是否像 Windows 单文件启动器：体积足够且开头是 PE 的 `MZ`。
+Future<bool> looksLikeWindowsPortableExe(File file) async {
+  try {
+    if (!await file.exists()) return false;
+    if (await file.length() < kMinWindowsPortableBytes) return false;
+    final raf = await file.open();
+    try {
+      final head = await raf.read(2);
+      return head.length == 2 && head[0] == 0x4D && head[1] == 0x5A;
+    } finally {
+      await raf.close();
+    }
+  } catch (_) {
+    return false;
+  }
 }
+
+/// 应用内升级时传给新版单文件启动器的参数：等待当前 TV King 进程退出后再解压新版。
+List<String> windowsUpdateArgs(int pid) => ['--update', '--wait-pid', '$pid'];
 
 /// 绕过全局 `HttpOverrides`（站点流量强制 DIRECT 的那个）的独立 HTTP 客户端。
 /// 仅在更新检查 / 下载更新包时使用，不影响业务请求。
@@ -245,7 +230,7 @@ class Updater {
     return Directory('${AppPaths.dataDir}${Platform.pathSeparator}updates');
   }
 
-  /// 启动时清理上一次更新残留（旧 zip / 解压目录 / 旧 APK）。
+  /// 启动时清理上一次更新残留（单文件 exe / 旧 APK）。
   static Future<void> cleanupStale() async {
     try {
       final dir = await updatesDir();
@@ -458,87 +443,45 @@ class Updater {
     );
   }
 
-  /// Windows：解压新包到 updates 目录并启动后台替换脚本，然后退出当前进程。
-  /// 脚本会等待本进程退出 → 覆盖安装目录文件 → 重新启动 `kekys.exe`。
-  /// 该方法正常情况下不会返回（进程已退出）；出错时抛 [UpdateException]。
-  static Future<void> applyWindowsUpdate(UpdateInfo info, File archive) async {
+  /// Windows：启动刚下载的新版单文件 exe（附带 `--wait-pid <当前PID>`），然后退出当前进程。
+  ///
+  /// 新版单文件启动器会等待旧进程退出 → 将内嵌程序解压到
+  /// `%LOCALAPPDATA%\TVKing\versions\<新版本>\` → 启动新 `kekys.exe` → 清理旧版本目录。
+  /// 用户数据在 `%APPDATA%\kekys`，不受影响。正常情况下不会返回；出错时抛 [UpdateException]。
+  static Future<void> applyWindowsUpdate(UpdateInfo info, File launcher) async {
     if (!Platform.isWindows) {
-      throw const UpdateException('只有 Windows 版本使用这套替换流程。');
+      throw const UpdateException('只有 Windows 版本使用这套更新流程。');
     }
-    final installDir = File(Platform.resolvedExecutable).parent.path;
     final sep = Platform.pathSeparator;
 
-    // 1) 先确认安装目录可写，避免退出后才发现没权限（换位置重试即可）。
-    final probe = File('$installDir$sep.kekys_update_probe');
+    // 1) 简单校验下载文件，避免把错误页 / 半截文件当新版启动器运行。
+    if (!await looksLikeWindowsPortableExe(launcher)) {
+      throw const UpdateException(
+        '更新包不是有效的 Windows 单文件程序（可能下载不完整），已终止更新。请重试或到发布页手动下载。',
+      );
+    }
+
+    // 2) 确认能写入启动器所在目录（下载目录在 %APPDATA% 下，正常都可写）。
+    final probe = File('${launcher.parent.path}$sep.kekys_update_probe');
     try {
       await probe.writeAsString('ok', flush: true);
       await probe.delete();
     } catch (_) {
-      throw UpdateException(
-        '软件所在目录不可写：$installDir。请把整个软件文件夹移到可写位置（例如 D:\\kekys）后再更新。',
-      );
+      throw UpdateException('更新目录不可写：${launcher.parent.path}');
     }
 
-    // 2) 清掉之前残留的 apply 目录，解压新包。
-    final work = Directory(
-      '${archive.parent.path}${sep}apply_v${info.version}_${DateTime.now().millisecondsSinceEpoch}',
-    );
-    final extract = Directory('${work.path}${sep}app');
-    await extract.create(recursive: true);
-    ProcessResult tar;
-    try {
-      tar = await Process.run('tar.exe', [
-        '-xf',
-        archive.path,
-        '-C',
-        extract.path,
-      ]).timeout(const Duration(seconds: 90));
-    } catch (e) {
-      throw UpdateException('解压更新包失败：$e');
-    }
-    if (tar.exitCode != 0) {
-      throw UpdateException(
-        '解压更新包失败（tar.exe 退出码 ${tar.exitCode}）。请到发布页手动下载新版 zip 解压覆盖。',
-      );
-    }
-    final newExe = File('${extract.path}${sep}kekys.exe');
-    if (!await newExe.exists()) {
-      throw const UpdateException('更新包内容异常（缺少 kekys.exe），已终止更新。');
-    }
-
-    // 3) 生成隐藏运行的 PowerShell 替换脚本（UTF-8 BOM，兼容中文路径）。
-    final logFile = '${work.path}${sep}update.log';
-    final script = File('${work.path}${sep}apply_update.ps1');
-    await script.writeAsString(
-      buildWindowsApplyScript(
-        pid: pid,
-        srcDir: extract.path,
-        dstDir: installDir,
-        exePath: Platform.resolvedExecutable,
-        logPath: logFile,
-      ),
-      flush: true,
-    );
-
-    // 4) 保存窗口状态并日志落盘，启动独立脚本后退出当前进程。
+    // 3) 保存窗口状态与日志，启动新版单文件启动器，等待旧进程退出后由它完成解压与重启。
     try {
       await WindowMemory.saveNow();
     } catch (_) {}
     AppLog.i(
       'update',
-      '准备安装 v${info.version}：脚本=${script.path}，安装目录=$installDir',
+      '准备安装 v${info.version}：启动新版单文件程序 ${launcher.path}'
+      '（等待当前进程 $pid 退出后解压到 LocalAppData）',
     );
     await Process.start(
-      'powershell.exe',
-      [
-        '-NoProfile',
-        '-ExecutionPolicy',
-        'Bypass',
-        '-WindowStyle',
-        'Hidden',
-        '-File',
-        script.path,
-      ],
+      launcher.path,
+      windowsUpdateArgs(pid),
       mode: ProcessStartMode.detached,
     );
     await Future<void>.delayed(const Duration(milliseconds: 350));

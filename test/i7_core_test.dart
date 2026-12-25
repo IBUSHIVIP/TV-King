@@ -13,7 +13,8 @@ Map<String, dynamic> _sampleRelease({String tag = 'v1.3.0'}) {
   "body": "**本轮内容**\\n- 修复若干问题\\n- 界面优化",
   "assets": [
     {"name": "kekys-android-v9.9.9.apk", "browser_download_url": "https://example.com/old.apk", "size": 10},
-    {"name": "kekys-win-x64-v1.3.0.zip", "browser_download_url": "https://example.com/win.zip", "size": 32000000},
+    {"name": "kekys-win-x64-v1.3.0.zip", "browser_download_url": "https://example.com/legacy.zip", "size": 32000000},
+    {"name": "TVKing-win-x64-v1.3.0.exe", "browser_download_url": "https://example.com/TVKing.exe", "size": 36000000},
     {"name": "kekys-android-v1.3.0.apk", "browser_download_url": "https://example.com/android.apk", "size": 92000000},
     {"name": "source-code.zip", "browser_download_url": "https://example.com/source.zip", "size": 1}
   ]
@@ -39,16 +40,24 @@ void main() {
   });
 
   group('解析 GitHub Release', () {
-    test('Windows 端只挑 exe 便携 zip', () {
+    test('Windows 端只挑单文件便携 exe，忽略旧 zip 与其它资产', () {
       final info = parseLatestRelease(_sampleRelease(), platform: 'windows');
       expect(info, isNotNull);
       expect(info!.version, '1.3.0');
       expect(info.tag, 'v1.3.0');
-      expect(info.assetName, 'kekys-win-x64-v1.3.0.zip');
-      expect(info.downloadUrl, 'https://example.com/win.zip');
-      expect(info.sizeBytes, 32000000);
+      expect(info.assetName, 'TVKing-win-x64-v1.3.0.exe');
+      expect(info.downloadUrl, 'https://example.com/TVKing.exe');
+      expect(info.sizeBytes, 36000000);
       expect(info.notes, contains('本轮内容'));
       expect(info.releasePageUrl, contains('/releases/tag/v1.3.0'));
+    });
+
+    test('只有旧 zip 没有单文件 exe 时，Windows 端返回 null', () {
+      final json = _sampleRelease();
+      (json['assets'] as List).removeWhere(
+        (e) => (e as Map)['name'].toString().endsWith('.exe'),
+      );
+      expect(parseLatestRelease(json, platform: 'windows'), isNull);
     });
 
     test('Android 端只挑 apk，且优先版本号匹配的资产', () {
@@ -129,29 +138,40 @@ void main() {
     });
   });
 
-  group('Windows 静默替换脚本', () {
-    test('带 BOM、等待旧进程、覆盖复制并重启，路径中的单引号正确转义', () {
-      final script = buildWindowsApplyScript(
-        pid: 4321,
-        srcDir: r"C:\Users\O'Brien\AppData\Local\Temp\kekys\extract",
-        dstDir: r"D:\我的软件\kekys",
-        exePath: r"D:\我的软件\kekys\kekys.exe",
-        logPath: r"C:\Users\O'Brien\AppData\Local\Temp\kekys\update.log",
+  group('Windows 单文件启动器校验', () {
+    test('体积 ≥1MB 且以 MZ 开头才视为有效 exe', () async {
+      final dir = await Directory.systemTemp.createTemp('kekys_i9_exe_');
+      addTearDown(() async {
+        if (await dir.exists()) await dir.delete(recursive: true);
+      });
+      final good = File('${dir.path}${Platform.pathSeparator}good.exe');
+      await good.writeAsBytes([
+        0x4D, 0x5A,
+        ...List<int>.filled(kMinWindowsPortableBytes, 0),
+      ]);
+      expect(await looksLikeWindowsPortableExe(good), isTrue);
+
+      final notMz = File('${dir.path}${Platform.pathSeparator}notmz.exe');
+      await notMz.writeAsBytes([
+        0x3C, 0x68,
+        ...List<int>.filled(kMinWindowsPortableBytes, 0),
+      ]);
+      expect(await looksLikeWindowsPortableExe(notMz), isFalse);
+
+      final tooSmall = File('${dir.path}${Platform.pathSeparator}small.exe');
+      await tooSmall.writeAsBytes([0x4D, 0x5A, 0x00]);
+      expect(await looksLikeWindowsPortableExe(tooSmall), isFalse);
+
+      expect(
+        await looksLikeWindowsPortableExe(
+          File('${dir.path}${Platform.pathSeparator}missing.exe'),
+        ),
+        isFalse,
       );
-      expect(script.startsWith('\uFEFF'), isTrue);
-      expect(script, contains(r'$pidToWait = 4321'));
-      expect(script, contains(r'Get-Process -Id $pidToWait'));
-      expect(script, contains(r"C:\Users\O''Brien\AppData\Local\Temp\kekys\extract"));
-      expect(script, contains(r"Copy-Item -Path (Join-Path $src '*') -Destination $dst -Recurse -Force"));
-      expect(script, contains(r'Start-Process -FilePath $exe -WorkingDirectory $dst'));
-      // 大括号配对，脚本结构完整
-      var depth = 0;
-      for (final r in script.runes) {
-        if (r == 0x7B) depth++;
-        if (r == 0x7D) depth--;
-        expect(depth, greaterThanOrEqualTo(0));
-      }
-      expect(depth, 0);
+    });
+
+    test('升级参数让新版启动器等待旧进程退出', () {
+      expect(windowsUpdateArgs(4321), ['--update', '--wait-pid', '4321']);
     });
   });
 }

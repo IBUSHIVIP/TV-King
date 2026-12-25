@@ -1,6 +1,6 @@
 # TV King（Flutter 双端客户端 · 个人自用）
 
-Flutter 单代码库，当前进度：**I8 完成**（Windows 免安装便携版 + Android，同一套代码；两个平台的发布包均由 GitHub Actions 构建，本地不打包；软件内可一键升级）。
+Flutter 单代码库，当前进度：**I9 完成**（Windows 单文件免安装 exe + Android，同一套代码；两个平台的发布包均由 GitHub Actions 构建，本地不打包；Windows 只下载一个 exe，首次启动自动释放到 LocalAppData；软件内可一键升级）。
 
 ## 已有功能（I1）
 
@@ -96,15 +96,31 @@ Flutter 单代码库，当前进度：**I8 完成**（Windows 免安装便携版
 - **主题覆盖窗口外框**（`lib/core/window_theme.dart`）：Windows 标题栏（显示「TV King」那一行）随浅色/深色主题实时切换深浅模式、底色、文字色与边框色（Win11 自定义配色，旧系统自动退化为系统深浅底色）；Android 状态栏/导航栏同步主题
 - 单测新增 `test/player_controls_test.dart` 4 条（圆角刻度、宽屏回调齐全、320 宽窄屏不溢出、末集/全屏/无时长态），`flutter test` 共 48 条全过
 
+## I9 新增（Windows 免安装版改为单文件 exe）
+
+- 版本 `1.4.0+9`；Windows 发布资产只有一个 `TVKing-win-x64-v1.4.0.exe`（不再发布 zip / 文件夹），外层 exe 带 TV King 新图标与文件属性（TV King / 1.4.0）
+- **单文件启动器**（`windows/launcher/TVKingLauncher.cs`，C# 5，CI 用 Windows 自带 `csc.exe` 编译）
+  - 构建时把 Flutter Release 目录压成 `app.zip`，与 `version.txt` 作为资源嵌入启动器
+  - 首次运行 / 版本变化：解压到 `%LOCALAPPDATA%\TVKing\versions\<版本>\`（先写临时目录再原子改名）→ 启动 `kekys.exe`；同版本再次运行直接跳过解压（约 0.1–0.3 秒）
+  - 启动成功后清理旧版本目录；旧版本仍在运行时自动跳过；可用 `TVKING_LAUNCHER_HOME` 覆盖释放目录（测试/绿色部署）
+  - 用户数据仍在 `%APPDATA%\kekys`（收藏 / 历史 / 设置 / 窗口位置 / 日志），升级不丢
+- **应用内升级适配单文件 exe**（`lib/core/updater.dart` + `lib/ui/settings_dialog.dart`）
+  - 更新检查识别 `TVKing-win-x64-v*.exe`（Android 仍为 `kekys-android-v*.apk`）
+  - 下载到 `%APPDATA%\kekys\updates\<资产名>` → 校验体积 ≥1 MB 且以 `MZ` 开头 → 启动新版 exe 并传 `--update --wait-pid <当前PID>` → 当前进程退出
+  - 新版启动器等旧进程退出（≤30 秒）→ 解压新版本 → 启动新 `kekys.exe` → 清理旧版本目录；不再需要 PowerShell 替换脚本
+  - **兼容说明**：v1.3.0 及更早版本的更新器只识别旧 `kekys-win-x64-v*.zip`，升级到 v1.4.0 需手动下载一次单文件 exe；从 v1.4.0 起恢复应用内一键升级
+- 单测更新 `test/i7_core_test.dart`（Windows 只挑单文件 exe、忽略旧 zip、PE 文件校验、升级参数），`flutter test` 共 50 条全过
+- CI / Release 工作流：Windows job 新增单文件打包步骤（压 payload → 生成版本信息 → csc 编译 → 删除中间文件），artifact 与 Release 资产为单个 exe
+
 ## 发布流程（只走 GitHub）
 
-1. 修改 `pubspec.yaml` 的 `version`（如 `1.3.1+9`），同步 `lib/core/app_info.dart` 的 `kAppVersion` / `kAppBuild`
+1. 修改 `pubspec.yaml` 的 `version`（如 `1.4.1+10`），同步 `lib/core/app_info.dart` 的 `kAppVersion` / `kAppBuild`
 2. 本地只跑检查：`flutter analyze`、`flutter test`（本地不打包，Windows / Android 都不打）
 3. `git add -A && git commit -m "..." && git push origin main`
-4. 打标签并推送：`git tag -a v1.3.1 -m "TV King v1.3.1" && git push origin v1.3.1`
+4. 打标签并推送：`git tag -a v1.4.1 -m "TV King v1.4.1" && git push origin v1.4.1`
 5. 在 GitHub Actions 等「Windows & Android Release」跑完（`build-windows` → `build-android`），去 Releases 下载：
-   - Windows：`kekys-win-x64-v1.3.1.zip`
-   - Android：`kekys-android-v1.3.1.apk`
+   - Windows：`TVKing-win-x64-v1.4.1.exe`（单个 exe，双击运行）
+   - Android：`kekys-android-v1.4.1.apk`
 6. Android 安装：手机允许「安装未知来源应用」后直接安装；同签名密钥下新版本可直接覆盖升级（不用卸载旧版）
 7. 已经装了旧版的设备**不用手动重新下载**：打开软件 → 右上角齿轮「设置与关于」→ 检查更新 →「下载并升级 / 下载并安装」（Windows 自动替换文件并重启；Android 调起系统安装器）
 
@@ -139,13 +155,14 @@ lib/
   ui/widgets/player_controls.dart  I8：播放页顶部悬浮圆角控制栏（宽屏两行 / 窄屏三行）
   assets/branding/           I8：TV King SVG 原图与 512px 品牌图标 PNG
 android/                     I6：Android 工程（只在 GitHub Actions 打包）
+windows/launcher/TVKingLauncher.cs  I9：Windows 单文件免安装版启动器（CI 用 csc.exe 编译，内嵌 app.zip）
 tool/smoke.dart              主链路冒烟脚本（不启动 UI）
 tool/show_smoke.dart         I3：影视库筛选/翻页冒烟脚本
 test/site_parser_test.dart   解析器单元测试（5 条）
 test/local_store_test.dart   本地状态单元测试（8 条，含收藏/观看历史/线路成功率）
 test/i5_core_test.dart       I5 单元测试（11 条：IP 自检解析/判定、窗口几何、日志落盘轮转）
 test/theme_test.dart         I6 单元测试（11 条：深浅色对比度 ≥4.5:1、主题扩展、控件高度、网格分档）
-test/i7_core_test.dart       I7 单元测试（9 条：版本比较、Release 选包、大小格式化、主题设置持久化）
+test/i7_core_test.dart       I7/I9 单元测试（11 条：版本比较、Release 选包、大小格式化、主题设置持久化、单文件 exe 校验与升级参数）
 test/player_controls_test.dart  I8 控制栏 Widget 测试（4 条：圆角刻度、宽屏回调、窄屏不溢出、末集/全屏/无时长态）
 .github/workflows/ci.yml               CI：analyze + test
 .github/workflows/windows-release.yml  Windows & Android 发布：tag 触发构建 + 打包 zip/apk + GitHub Release
@@ -172,7 +189,7 @@ flutter pub get
 flutter run -d windows            # 调试运行（需要本地调试时用）
 dart run tool/smoke.dart          # 主链路冒烟（频道/搜索/详情/m3u8）
 dart run tool/show_smoke.dart     # 影视库筛选/翻页冒烟
-flutter test                      # 解析器 + 本地状态 + I5–I8 全量单测（48 条）
+flutter test                      # 解析器 + 本地状态 + I5–I9 全量单测（50 条）
 flutter analyze
 ```
 

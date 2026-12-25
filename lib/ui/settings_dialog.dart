@@ -109,9 +109,11 @@ class _SettingsDialogState extends State<_SettingsDialog> {
     try {
       final dir = await Updater.updatesDir();
       final sep = Platform.pathSeparator;
-      final name = Platform.isWindows
-          ? 'kekys-win-x64-v${info.version}.zip'
-          : 'kekys-android-v${info.version}.apk';
+      final safeName = info.assetName
+          .split(RegExp(r'[\\/]'))
+          .last
+          .replaceAll(RegExp(r'[\\/:*?"<>|]'), '_');
+      final name = safeName.isNotEmpty ? safeName : 'TVKing-update.bin';
       final file = await Updater.downloadUpdate(
         info,
         savePath: '${dir.path}$sep$name',
@@ -125,9 +127,9 @@ class _SettingsDialogState extends State<_SettingsDialog> {
       );
       if (!mounted) return;
       if (Platform.isWindows) {
-        setState(() => _status = '下载完成，正在重启并替换为新版本…');
+        setState(() => _status = '下载完成，正在重启并切换到新版本…');
         await widget.store.flush();
-        // 正常不会返回：会启动替换脚本并退出当前进程。
+        // 正常不会返回：会启动新版单文件程序并退出当前进程。
         await Updater.applyWindowsUpdate(info, file);
       } else {
         setState(() => _status = '下载完成，正在调起系统安装程序…');
