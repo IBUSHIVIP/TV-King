@@ -28,7 +28,7 @@ class _AppHttpOverrides extends HttpOverrides {
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   HttpOverrides.global = _AppHttpOverrides();
-  // 先解析平台数据目录：Windows 为安装目录\data（首次自动迁移旧 %APPDATA%\kekys 数据），
+  // 先解析平台数据目录：Windows 为安装目录\TVKingData（首次自动迁移旧 %APPDATA%\kekys 数据），
   // Android 为应用私有目录。
   await AppPaths.init();
   AppLog.init(dir: AppPaths.logDir);

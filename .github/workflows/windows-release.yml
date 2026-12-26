@@ -107,20 +107,20 @@ jobs:
           body: |
             TV King ${{ github.ref_name }}：Windows x64 安装版 + Android 通用版（均由 GitHub Actions 自动构建，版本 `${{ env.APP_VERSION }}`）。
 
-            **Windows 使用方式（I13 改为安装版）**：下载 `TVKing-Setup-v*.exe` 双击安装。向导可**指定安装路径**（默认当前用户 `%LOCALAPPDATA%\Programs\TVKing`，也可改为 `D:\TV King` 等可写目录）；安装选项里可勾选**开机自动启动**（默认不勾选）与创建桌面快捷方式。安装后程序位于安装目录，收藏 / 历史 / 设置 / 窗口位置 / 日志 / 更新包全部保存在「**安装目录\data**」，不再写入 `%APPDATA%` 或 `%LOCALAPPDATA%\TVKing`。首次启动会自动把旧便携版 `%APPDATA%\kekys` 里的 `state.json` 与 `window.json` 复制到新数据目录（旧文件保留，不自动删除）。**从旧便携版 `TVKing-win-x64-v*.exe` 迁移：由于 v1.5.2 及更早的更新器只识别旧资产名，首次请手动下载本页的 Setup 安装包安装一次；从 v1.5.3 起即可在软件内「设置与关于 → 检查更新 → 下载并安装更新」自动下载安装包、静默覆盖原安装目录并重启，数据与开机自启选择保持不变。**
+            **Windows 使用方式（I13 改为安装版）**：下载 `TVKing-Setup-v*.exe` 双击安装。向导可**指定安装路径**（默认当前用户 `%LOCALAPPDATA%\Programs\TVKing`，也可改为 `D:\TV King` 等可写目录）；安装选项里可勾选**开机自动启动**（默认不勾选）与创建桌面快捷方式。安装后程序位于安装目录，收藏 / 历史 / 设置 / 窗口位置 / 日志 / 更新包全部保存在「**安装目录\TVKingData**」（独立于 Flutter 运行时的 data 目录），不再写入 `%APPDATA%` 或 `%LOCALAPPDATA%\TVKing`。首次启动会自动把旧便携版 `%APPDATA%\kekys` 里的 `state.json` 与 `window.json` 复制到新数据目录（旧文件保留，不自动删除）。**从旧便携版 `TVKing-win-x64-v*.exe` 迁移：由于 v1.5.2 及更早的更新器只识别旧资产名，首次请手动下载本页的 Setup 安装包安装一次；从 v1.5.3 起即可在软件内「设置与关于 → 检查更新 → 下载并安装更新」自动下载安装包、静默覆盖原安装目录并重启，数据与开机自启选择保持不变。**
 
             **Android 使用方式**：下载 `kekys-android-v*.apk`，在手机上允许「安装未知来源应用」后安装（签名密钥固定后，后续版本可直接在软件内下载并覆盖升级）。
 
             **网络与代理（I10–I12）**：站点仅对国内 IP 开放，运行软件**不要求关闭代理**。默认「智能」模式始终优先直连原站点（不经过代理）；直连失败时自动回退到检测到的代理：既支持 Windows 系统代理，也支持系统代理开关未开启但本机代理客户端（SakuraCat / Clash / mihomo / v2rayN 等）正在运行的情况（自动扫描其回环端口并验证 HTTP 代理可用）。海报与播放器（libmpv）同步跟随当前出口；关闭代理后自动恢复原站直连。可在「设置与关于 → 网络与代理」切换「智能 / 始终直连 / 系统代理优先」，并点「网络诊断」查看代理自动识别结果、直连出口、代理出口与站点响应。若使用 TUN / 全局代理，请在代理客户端把 `103.51.147.112` 与播放域名设为直连，或使用可访问站点的代理线路。应用内检查更新/下载更新包同样使用代理自动识别结果并回退直连。
 
             **本地数据**：
-            - Windows（安装版）：`<安装目录>\data\`（`state.json` 收藏/历史/设置/线路模式、`window.json` 窗口位置、`logs\app.log` 运行日志、`updates\` 临时更新包；升级与覆盖安装不会动这里的数据；卸载时若仍有用户数据也会保留）
+            - Windows（安装版）：`<安装目录>\TVKingData\`（`state.json` 收藏/历史/设置/线路模式、`window.json` 窗口位置、`logs\app.log` 运行日志、`updates\` 临时更新包；升级与覆盖安装不会动这里的数据；卸载时若仍有用户数据也会保留）
             - Android：应用私有数据目录（设置与关于弹窗内可查看具体路径）
 
             **本轮内容（I13）**：
             - Windows 端由「单文件免安装 exe」改为 Inno Setup 本地安装包 `TVKing-Setup-v*.exe`：支持在安装向导中指定安装路径、可选开机自启动（HKCU Run）、创建开始菜单与桌面快捷方式
             - 应用内升级改为下载安装包并静默覆盖当前安装目录（`/DIR=<原安装目录>`，`UsePreviousTasks=yes` 保留自启动勾选），安装完成后自动重启新版，无需重新下载或手动安装
-            - 所有 Windows 运行数据统一迁移到 `<安装目录>\data`；首次启动自动迁移旧便携版 `%APPDATA%\kekys` 的 `state.json`、`window.json`
+            - 所有 Windows 运行数据统一迁移到 `<安装目录>\TVKingData`（独立于 Flutter 运行时的 data 目录）；首次启动自动迁移旧便携版 `%APPDATA%\kekys` 的 `state.json`、`window.json`
             - 移除单文件便携启动器（`TVKingLauncher.cs`）及旧入口 exe 同步逻辑；更新器只识别 `TVKing-Setup-v*.exe`
             - 包含此前全部功能：代理自动识别、顶部播放控制栏/全屏、圆角矩形 UI、TV King 品牌与图标、主题切换（含标题栏）、Android 资产名保持 `kekys-android-v*.apk` 不变
 

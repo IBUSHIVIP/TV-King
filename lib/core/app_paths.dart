@@ -4,7 +4,9 @@ import 'package:path_provider/path_provider.dart';
 
 /// 应用目录解析（I13 安装版）：
 /// - Windows：程序安装目录 = `kekys.exe` 所在目录；收藏 / 历史 / 设置 / 窗口位置 /
-///   日志 / 更新包全部写入「安装目录\data」，不再写到 `%APPDATA%` 或 `%LOCALAPPDATA%`。
+///   日志 / 更新包全部写入「安装目录\TVKingData」，不再写到 `%APPDATA%` 或 `%LOCALAPPDATA%`。
+///   注意不能叫 `data`：Flutter Windows 运行时的 `data\` 目录存放 app.so / flutter_assets，
+///   用户数据用独立文件夹避免与运行时资源混在一起。
 /// - 首次从旧便携版升级到安装版时，自动把 `%APPDATA%\kekys` 下的 `state.json`、
 ///   `window.json` 复制到新数据目录（只复制、不删除旧文件，旧文件由用户自行决定是否清理）。
 /// - Android / iOS：`getApplicationSupportDirectory()`（应用私有目录，无需存储权限）。
@@ -12,7 +14,7 @@ class AppPaths {
   AppPaths._();
 
   /// Windows 安装目录下统一存放运行数据的子文件夹名。
-  static const String dataFolderName = 'data';
+  static const String dataFolderName = 'TVKingData';
 
   static String? _dataDir;
   static String? _installDir;
@@ -23,7 +25,7 @@ class AppPaths {
   /// 当前 Windows 安装目录；未初始化时按当前 exe 位置兜底。
   static String get installDir => _installDir ?? _defaultWindowsInstallDir;
 
-  /// Windows 安装目录下的数据根目录（`<安装目录>\data`）。
+  /// Windows 安装目录下的数据根目录（`<安装目录>\TVKingData`）。
   static String get windowsDataDir =>
       '$installDir${Platform.pathSeparator}$dataFolderName';
 

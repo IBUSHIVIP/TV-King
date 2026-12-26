@@ -1,6 +1,6 @@
 # TV King（Flutter 双端客户端 · 个人自用）
 
-Flutter 单代码库，当前进度：**I13 完成**（Windows 本地安装版 + Android，同一套代码；两个平台的发布包均由 GitHub Actions 构建，本地不打包；Windows 安装包 `TVKing-Setup-v*.exe` 可指定安装路径、可选开机自动启动，软件内更新会下载安装包并静默覆盖原安装目录后自动重启；运行数据（收藏 / 历史 / 设置 / 窗口位置 / 日志 / 更新包）全部存放在「安装目录\data」；继续保留代理自动识别、顶部播放控制栏、圆角矩形 UI、主题切换（含标题栏）等此前全部功能）。
+Flutter 单代码库，当前进度：**I13 完成**（Windows 本地安装版 + Android，同一套代码；两个平台的发布包均由 GitHub Actions 构建，本地不打包；Windows 安装包 `TVKing-Setup-v*.exe` 可指定安装路径、可选开机自动启动，软件内更新会下载安装包并静默覆盖原安装目录后自动重启；运行数据（收藏 / 历史 / 设置 / 窗口位置 / 日志 / 更新包）全部存放在「安装目录\TVKingData」；继续保留代理自动识别、顶部播放控制栏、圆角矩形 UI、主题切换（含标题栏）等此前全部功能）。
 
 ## 已有功能（I1）
 
@@ -173,7 +173,7 @@ Flutter 单代码库，当前进度：**I13 完成**（Windows 本地安装版 +
 
 ## I13 新增（Windows 改为本地安装版：自定义安装路径 / 可选开机自启 / 数据统一在安装目录 / 原地静默升级）
 
-> 说明：I2–I12 章节中提到的 `%APPDATA%\kekys` 是当时的便携版数据路径；**I13 起 Windows 统一改为 `<安装目录>\data`**，首次启动会自动迁移旧数据。
+> 说明：I2–I12 章节中提到的 `%APPDATA%\kekys` 是当时的便携版数据路径；**I13 起 Windows 统一改为 `<安装目录>\TVKingData`**，首次启动会自动迁移旧数据。用户数据目录不叫 `data`，避免与 Flutter Windows 运行时自带的 `data\`（`app.so` / `flutter_assets`）混在一起。
 
 - 版本 `1.5.3+13`；Windows 发布资产改为 Inno Setup 安装包 **`TVKing-Setup-v1.5.3.exe`**（不再发布单文件免安装 exe）
 - **安装向导**（`windows/installer/TVKing.iss` + 官方简体中文语言包 `windows/installer/ChineseSimplified.isl`）
@@ -182,16 +182,16 @@ Flutter 单代码库，当前进度：**I13 完成**（Windows 本地安装版 +
   - **可选开机自启动**：任务页「登录 Windows 后自动启动 TV King」默认不勾选，勾选后写入 `HKCU\Software\Microsoft\Windows\CurrentVersion\Run`，卸载时自动清理；同时可选创建桌面快捷方式（默认勾选），始终创建开始菜单快捷方式
   - 覆盖升级通过 `UsePreviousTasks=yes` 保留用户上次的桌面快捷方式与开机自启选择
   - 安装结束后可立即启动 TV King；静默升级时由 `[Run]` 的 `postinstall` 项自动拉起新版
-- **所有运行数据统一存放在 `<安装目录>\data`**（`lib/core/app_paths.dart`）
-  - 目录布局：`data\state.json`（收藏 / 历史 / 设置 / 线路模式）、`data\window.json`（窗口位置）、`data\logs\app.log`（运行日志）、`data\updates\`（更新包临时目录）
+- **所有运行数据统一存放在 `<安装目录>\TVKingData`**（`lib/core/app_paths.dart`）
+  - 目录布局：`TVKingData\state.json`（收藏 / 历史 / 设置 / 线路模式）、`TVKingData\window.json`（窗口位置）、`TVKingData\logs\app.log`（运行日志）、`TVKingData\updates\`（更新包临时目录）
   - Windows 安装目录由 `kekys.exe` 所在目录（`Platform.resolvedExecutable` 的父目录）确定；`WindowMemory` 改走 `AppPaths.windowFile`，不再单独硬编码 `%APPDATA%`
-  - **旧数据迁移**：首次从旧便携版升级启动时，自动把旧 `%APPDATA%\kekys\state.json` 与 `window.json` 复制到 `<安装目录>\data`（新目录已存在同名文件不覆盖；旧文件保留不删，旧日志不搬）；启动日志记录迁移结果
-  - 安装包文件列表不包含 `data`，升级/覆盖安装不会覆盖用户数据；卸载时若 `data` 内有用户数据也会保留
+  - **旧数据迁移**：首次从旧便携版升级启动时，自动把旧 `%APPDATA%\kekys\state.json` 与 `window.json` 复制到 `<安装目录>\TVKingData`（新目录已存在同名文件不覆盖；旧文件保留不删，旧日志不搬）；启动日志记录迁移结果
+  - 安装包文件列表不包含 `TVKingData`，升级/覆盖安装不会覆盖用户数据；卸载时若 `TVKingData` 内有用户数据也会保留
   - 设置与关于弹窗显示新的安装目录 / 数据目录 / 日志路径，并可直接打开目录
 - **应用内升级改走安装包静默覆盖原安装目录**（`lib/core/updater.dart`）
-  - `parseLatestRelease(platform: 'windows')` 只识别 `TVKing-Setup-v*.exe`；更新包下载到 `<安装目录>\data\updates\`
+  - `parseLatestRelease(platform: 'windows')` 只识别 `TVKing-Setup-v*.exe`；更新包下载到 `<安装目录>\TVKingData\updates\`
   - 下载后校验体积 ≥1 MB 且以 PE `MZ` 开头，并预检查当前安装目录可写
-  - 启动安装包参数：`/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /CLOSEAPPLICATIONS /FORCECLOSEAPPLICATIONS /DIR=<当前安装目录>`，随后当前进程退出；安装器覆盖原路径并自动启动新版；下次启动清理 `data\updates` 残留
+  - 启动安装包参数：`/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /CLOSEAPPLICATIONS /FORCECLOSEAPPLICATIONS /DIR=<当前安装目录>`，随后当前进程退出；安装器覆盖原路径并自动启动新版；下次启动清理 `TVKingData\updates` 残留
   - `UsePreviousTasks=yes` 保留开机自启选择，`RestartApplications=no` 避免与 `postinstall` 重复启动
 - **移除单文件便携启动器**：删除 `windows/launcher/TVKingLauncher.cs`、I11 的入口 exe 同步逻辑与 `test/i11_launcher_sync_test.dart`；`windows-release.yml` 不再用 `csc.exe` 编译单文件 exe，改为在 GitHub Actions 上用 Inno Setup 6.5+ 编译安装包（runner 版本过旧时自动 `choco` 安装/升级），输出 `dist\TVKing-Setup-v<版本>.exe`
 - **首次迁移说明**：v1.5.2 及更早版本的更新器只识别旧资产 `TVKing-win-x64-v*.exe`，因此从旧便携版升级到 v1.5.3 需**手动下载一次** `TVKing-Setup-v1.5.3.exe` 安装；安装后旧数据自动迁移，桌面旧 `TVKing-win-x64-v1.5.2.exe` 与 `%LOCALAPPDATA%\TVKing` 旧释放目录可自行删除。从 v1.5.3 起，后续版本可在软件内「检查更新 → 下载并安装更新」自动完成原地覆盖升级
@@ -223,13 +223,13 @@ lib/
   core/network_route.dart    I10 线路模式、Windows 系统代理检测、代理串规范化、SiteNetwork 当前出口、尝试顺序；I12 ProxyAutoDetector（系统代理 + 本机代理客户端扫描/端口验证）
   core/network_diagnostics.dart I10/I12 直连/代理出口 IP 与站点探测、区分系统代理与本机代理的诊断结论（纯函数）
   core/models.dart           数据模型
-  core/local_store.dart      I2–I4：线路统计/观看进度/倍速音量/搜索历史/收藏（I13 起 Windows 为 <安装目录>\data\state.json）；I7 主题；I10 线路模式
+  core/local_store.dart      I2–I4：线路统计/观看进度/倍速音量/搜索历史/收藏（I13 起 Windows 为 <安装目录>\TVKingData\state.json）；I7 主题；I10 线路模式
   core/app_info.dart         I5：应用名 / 版本号 / 仓库地址（与 pubspec.yaml 同步）
-  core/app_log.dart          I5：日志落盘（logs\app.log，1 MB 轮转，保留 3 份；I13 起 under <安装目录>\data\logs）
+  core/app_log.dart          I5：日志落盘（logs\app.log，1 MB 轮转，保留 3 份；I13 起位于 <安装目录>\TVKingData\logs）
   core/network_check.dart    I5：出口 IP 自检（ipip.net 文本/JSON 解析、大陆/境外判定）；I10 支持经指定代理检测
   core/window_memory.dart    I5：窗口位置/尺寸/最大化记忆（dart:ffi 调 user32.dll，window.json；I13 走 AppPaths.windowFile）；I8：播放页无边框全屏
   core/window_theme.dart     I8：Windows 标题栏跟随主题（dart:ffi 调 dwmapi.dll）
-  core/app_paths.dart        I6/I13：平台数据目录（Windows <安装目录>\data，首次迁移旧 %APPDATA%\kekys 数据；Android 应用私有目录）
+  core/app_paths.dart        I6/I13：平台数据目录（Windows <安装目录>\TVKingData，首次迁移旧 %APPDATA%\kekys 数据；Android 应用私有目录）
   core/updater.dart          I7/I13：应用内升级（检查 Release / 下载 / Windows 静默运行 Inno 安装包覆盖原安装目录 / Android 调起安装器）
   data/site_parser.dart      站点 HTML 解析（选择器集中在本文件，改版只改这里）
   data/site_repository.dart  业务入口（频道/搜索/详情/播放地址）
@@ -257,7 +257,7 @@ test/i7_core_test.dart       I7/I9/I13 单元测试（11 条：版本比较、Re
 test/player_controls_test.dart  I8 控制栏 Widget 测试（4 条：圆角刻度、宽屏回调、窄屏不溢出、末集/全屏/无时长态）
 test/i10_network_test.dart   I10 单元测试（16 条：代理串规范化、线路模式、自动回退、503 不重试、代理优先回退、失败文案、持久化、6 种诊断结论）
 test/i12_proxy_detect_test.dart I12 代理自动识别测试（9 条：netstat/tasklist 解析、客户端名、候选端口排序、端口验证、假代理探测、本机代理诊断结论）
-test/i13_installer_test.dart I13 安装版测试（7 条：安装目录\data 路径与创建、旧数据迁移不删旧文件、已有文件不覆盖/旧目录缺失、Inno 脚本约束、工作流一致性、版本号同步）
+test/i13_installer_test.dart I13 安装版测试（7 条：安装目录\TVKingData 路径与创建、旧数据迁移不删旧文件、已有文件不覆盖/旧目录缺失、Inno 脚本约束、工作流一致性、版本号同步）
 .github/workflows/ci.yml               CI：analyze + test
 .github/workflows/windows-release.yml  Windows & Android 发布：tag 触发构建 + Inno Setup 安装包 / apk + GitHub Release
 ```

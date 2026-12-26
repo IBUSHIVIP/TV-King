@@ -3,7 +3,7 @@ import 'dart:io';
 import 'app_paths.dart';
 
 /// 轻量日志：写入数据目录下的 `logs/app.log`
-/// （Windows：`<安装目录>\data\logs\app.log`；Android：应用私有目录 `files/logs/app.log`）。
+/// （Windows：`<安装目录>\TVKingData\logs\app.log`；Android：应用私有目录 `files/logs/app.log`）。
 ///
 /// - 单文件超过 [defaultMaxBytes]（1 MB）时轮转：app.log → app.1.log → app.2.log，最多保留 3 份；
 /// - 所有写入都吞掉异常，日志失败绝不影响主流程；

@@ -8,7 +8,8 @@
 ;   - 安装时可选「开机自动启动」（写入 HKCU Run）与「创建桌面快捷方式」；再次覆盖升级时
 ;     通过 UsePreviousTasks=yes 保留用户之前的选择。
 ;   - 运行数据（state.json / window.json / logs / updates）由程序统一写在
-;     「安装目录\data」；安装包文件列表不包含 data，升级/卸载不会覆盖或删除用户数据。
+;     「安装目录\TVKingData」；安装包文件列表不包含 TVKingData，升级/卸载不会覆盖或删除用户数据。
+;     不使用 `data` 作为用户数据目录：Flutter Windows 运行时自身的 `data\` 存放 app.so / flutter_assets。
 ;   - 应用内升级会执行：
 ;       TVKing-Setup-v<版本>.exe /VERYSILENT /SUPPRESSMSGBOXES /NORESTART
 ;         /CLOSEAPPLICATIONS /FORCECLOSEAPPLICATIONS /DIR="<当前安装目录>"
@@ -85,8 +86,9 @@ Source: "..\..\build\windows\x64\runner\Release\*"; DestDir: "{app}"; Flags: ign
 
 [Dirs]
 ; 运行数据目录：程序把收藏 / 历史 / 设置 / 窗口位置 / 日志 / 更新包全部写在这里。
-; 不加入 [Files]，所以升级覆盖不会动它；卸载时里面有用户数据也会保留。
-Name: "{app}\data"
+; 独立于 Flutter 运行时的 `data\` 目录；不加入 [Files]，所以升级覆盖不会动它；
+; 卸载时里面有用户数据也会保留。
+Name: "{app}\TVKingData"
 
 [Icons]
 Name: "{autoprograms}\{#AppName}"; Filename: "{app}\{#AppExeName}"; WorkingDir: "{app}"; Comment: "{#AppName} 影视客户端"

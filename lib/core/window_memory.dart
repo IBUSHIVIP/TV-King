@@ -112,7 +112,7 @@ class WindowGeometry {
 /// 记住窗口位置 / 大小 / 是否最大化，下次启动恢复。
 ///
 /// 仅 Windows 生效：用 dart:ffi 直接调用 user32.dll（不引入第三方插件），
-/// 存储文件：`<安装目录>\data\window.json`（I13 起统一走 [AppPaths.windowFile]）。
+/// 存储文件：`<安装目录>\TVKingData\window.json`（I13 起统一走 [AppPaths.windowFile]）。
 class WindowMemory {
   WindowMemory._();
 

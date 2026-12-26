@@ -17,11 +17,11 @@ void main() {
     test('纯函数：数据目录固定在安装目录下，并清理末尾分隔符', () {
       expect(
         AppPaths.windowsDataDirFor('D:${sep}TV King$sep'),
-        'D:${sep}TV King${sep}data',
+        'D:${sep}TV King${sep}TVKingData',
       );
       expect(
         AppPaths.windowsDataDirFor('D:${sep}TV King$sep$sep'),
-        'D:${sep}TV King${sep}data',
+        'D:${sep}TV King${sep}TVKingData',
       );
       expect(
         AppPaths.windowsExePathFor('D:${sep}TV King$sep'),
@@ -37,7 +37,7 @@ void main() {
       );
     });
 
-    test('初始化在安装目录创建 data，并写入全部运行数据路径', () async {
+    test('初始化在安装目录创建 TVKingData，并写入全部运行数据路径', () async {
       final root = await Directory.systemTemp.createTemp('tvking_i13_paths_');
       addTearDown(() async {
         if (await root.exists()) await root.delete(recursive: true);
@@ -83,7 +83,7 @@ void main() {
       final windowDst = File('$data${sep}window.json');
       expect(await stateDst.readAsString(), await stateSrc.readAsString());
       expect(await windowDst.readAsString(), await windowSrc.readAsString());
-      // 旧日志不搬（新版本从 data\logs 重新开始写），旧文件都还在。
+      // 旧日志不搬（新版本从 TVKingData\logs 重新开始写），旧文件都还在。
       expect(File('$data${sep}app.log').existsSync(), isFalse);
       expect(await stateSrc.exists(), isTrue);
       expect(await windowSrc.exists(), isTrue);
@@ -103,7 +103,8 @@ void main() {
       File('${legacyDir.path}${sep}window.json')
           .writeAsStringSync('{"from":"legacy-window"}');
 
-      final dataDir = Directory('$installDir${sep}data')..createSync(recursive: true);
+      final dataDir = Directory('$installDir${sep}TVKingData')
+          ..createSync(recursive: true);
       final existing = File('${dataDir.path}${sep}state.json')
         ..writeAsStringSync('{"from":"new"}');
       AppPaths.resetForTest();
@@ -149,8 +150,10 @@ void main() {
       expect(iss, contains(r'Root: HKCU;'));
       expect(iss, contains(r'Software\Microsoft\Windows\CurrentVersion\Run'));
       expect(iss, contains('uninsdeletevalue'));
-      // 数据目录在安装目录下；文件列表不包含 data。
-      expect(iss, contains(r'Name: "{app}\data"'));
+      // 数据目录在安装目录下（独立于 Flutter 运行时的 data）；文件列表不包含 TVKingData。
+      expect(iss, contains(r'Name: "{app}\TVKingData"'));
+      expect(AppPaths.dataFolderName, 'TVKingData');
+      expect(AppPaths.dataFolderName, isNot('data'));
       expect(
         iss,
         contains(

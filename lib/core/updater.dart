@@ -237,7 +237,7 @@ class Updater {
   }
 
   /// 更新包下载目录：
-  /// - Windows：`<安装目录>\data\updates`（下次启动时自动清理旧包）
+  /// - Windows：`<安装目录>\TVKingData\updates`（下次启动时自动清理旧包）
   /// - Android：应用缓存目录 `updates/`（与 FileProvider 的 cache-path 对应）
   static Future<Directory> updatesDir() async {
     if (Platform.isAndroid || Platform.isIOS) {
@@ -419,7 +419,7 @@ class Updater {
   /// 让安装器无需交互完成升级；`/DIR=<当前安装目录>` 保证覆盖原路径；安装器通过
   /// `UsePreviousTasks=yes` 保留用户之前的开机自启 / 桌面快捷方式选择；安装完成后
   /// 安装器 `[Run]` 里的 postinstall 项会自动启动新版 `kekys.exe`。
-  /// 运行数据在 `<安装目录>\data`，不在安装包文件列表内，升级不会覆盖。
+  /// 运行数据在 `<安装目录>\TVKingData`（与 Flutter 运行时资源 `data\` 独立），不在安装包文件列表内，升级不会覆盖。
   /// 正常情况下不会返回；出错时抛 [UpdateException]。
   static Future<void> applyWindowsUpdate(UpdateInfo info, File installer) async {
     if (!Platform.isWindows) {
