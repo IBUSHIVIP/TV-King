@@ -8,7 +8,7 @@ import 'app_log.dart';
 import 'app_paths.dart';
 import 'network_route.dart';
 
-/// 本地持久化（数据目录下 `state.json`，Windows 位于 `%APPDATA%\kekys\state.json`，
+/// 本地持久化（数据目录下 `state.json`，Windows 位于 `<安装目录>\data\state.json`，
 /// Android 位于应用私有目录 `files/state.json`）：
 /// - `sources`：每部片每条线路的播放成功/失败记录（用于默认选线与自动换线排序、成功率统计）
 /// - `history`：每部片上次播放到的线路 / 集数 / 进度（用于续播、观看历史列表）

@@ -14,7 +14,9 @@ Map<String, dynamic> _sampleRelease({String tag = 'v1.3.0'}) {
   "assets": [
     {"name": "kekys-android-v9.9.9.apk", "browser_download_url": "https://example.com/old.apk", "size": 10},
     {"name": "kekys-win-x64-v1.3.0.zip", "browser_download_url": "https://example.com/legacy.zip", "size": 32000000},
-    {"name": "TVKing-win-x64-v1.3.0.exe", "browser_download_url": "https://example.com/TVKing.exe", "size": 36000000},
+    {"name": "TVKing-win-x64-v1.3.0.exe", "browser_download_url": "https://example.com/portable.exe", "size": 36000000},
+    {"name": "TVKing-Setup-v1.2.0.exe", "browser_download_url": "https://example.com/old-setup.exe", "size": 30000000},
+    {"name": "TVKing-Setup-v1.3.0.exe", "browser_download_url": "https://example.com/TVKing-Setup.exe", "size": 41000000},
     {"name": "kekys-android-v1.3.0.apk", "browser_download_url": "https://example.com/android.apk", "size": 92000000},
     {"name": "source-code.zip", "browser_download_url": "https://example.com/source.zip", "size": 1}
   ]
@@ -40,22 +42,22 @@ void main() {
   });
 
   group('解析 GitHub Release', () {
-    test('Windows 端只挑单文件便携 exe，忽略旧 zip 与其它资产', () {
+    test('Windows 端只挑安装版 Setup exe，忽略旧 zip、旧便携 exe 与其它资产', () {
       final info = parseLatestRelease(_sampleRelease(), platform: 'windows');
       expect(info, isNotNull);
       expect(info!.version, '1.3.0');
       expect(info.tag, 'v1.3.0');
-      expect(info.assetName, 'TVKing-win-x64-v1.3.0.exe');
-      expect(info.downloadUrl, 'https://example.com/TVKing.exe');
-      expect(info.sizeBytes, 36000000);
+      expect(info.assetName, 'TVKing-Setup-v1.3.0.exe');
+      expect(info.downloadUrl, 'https://example.com/TVKing-Setup.exe');
+      expect(info.sizeBytes, 41000000);
       expect(info.notes, contains('本轮内容'));
       expect(info.releasePageUrl, contains('/releases/tag/v1.3.0'));
     });
 
-    test('只有旧 zip 没有单文件 exe 时，Windows 端返回 null', () {
+    test('只有旧 zip 或旧便携 exe、没有安装包时，Windows 端返回 null', () {
       final json = _sampleRelease();
       (json['assets'] as List).removeWhere(
-        (e) => (e as Map)['name'].toString().endsWith('.exe'),
+        (e) => (e as Map)['name'].toString().startsWith('TVKing-Setup-'),
       );
       expect(parseLatestRelease(json, platform: 'windows'), isNull);
     });
@@ -71,7 +73,7 @@ void main() {
     test('找不到对应平台资产或未知平台返回 null', () {
       final json = _sampleRelease();
       (json['assets'] as List).removeWhere(
-        (e) => (e as Map)['name'].toString().contains('win'),
+        (e) => (e as Map)['name'].toString().startsWith('TVKing-Setup-'),
       );
       expect(parseLatestRelease(json, platform: 'windows'), isNull);
       expect(parseLatestRelease(_sampleRelease(), platform: 'linux'), isNull);
@@ -138,40 +140,44 @@ void main() {
     });
   });
 
-  group('Windows 单文件启动器校验', () {
+  group('Windows 安装包校验', () {
     test('体积 ≥1MB 且以 MZ 开头才视为有效 exe', () async {
-      final dir = await Directory.systemTemp.createTemp('kekys_i9_exe_');
+      final dir = await Directory.systemTemp.createTemp('kekys_i13_exe_');
       addTearDown(() async {
         if (await dir.exists()) await dir.delete(recursive: true);
       });
       final good = File('${dir.path}${Platform.pathSeparator}good.exe');
       await good.writeAsBytes([
         0x4D, 0x5A,
-        ...List<int>.filled(kMinWindowsPortableBytes, 0),
+        ...List<int>.filled(kMinWindowsInstallerBytes, 0),
       ]);
-      expect(await looksLikeWindowsPortableExe(good), isTrue);
+      expect(await looksLikeWindowsExecutable(good), isTrue);
 
       final notMz = File('${dir.path}${Platform.pathSeparator}notmz.exe');
       await notMz.writeAsBytes([
         0x3C, 0x68,
-        ...List<int>.filled(kMinWindowsPortableBytes, 0),
+        ...List<int>.filled(kMinWindowsInstallerBytes, 0),
       ]);
-      expect(await looksLikeWindowsPortableExe(notMz), isFalse);
+      expect(await looksLikeWindowsExecutable(notMz), isFalse);
 
       final tooSmall = File('${dir.path}${Platform.pathSeparator}small.exe');
       await tooSmall.writeAsBytes([0x4D, 0x5A, 0x00]);
-      expect(await looksLikeWindowsPortableExe(tooSmall), isFalse);
+      expect(await looksLikeWindowsExecutable(tooSmall), isFalse);
 
       expect(
-        await looksLikeWindowsPortableExe(
+        await looksLikeWindowsExecutable(
           File('${dir.path}${Platform.pathSeparator}missing.exe'),
         ),
         isFalse,
       );
     });
 
-    test('升级参数让新版启动器等待旧进程退出', () {
-      expect(windowsUpdateArgs(4321), ['--update', '--wait-pid', '4321']);
+    test('静默安装参数覆盖原安装目录', () {
+      final args = windowsInstallerArgs(r'D:\Apps\TV King');
+      expect(args, contains('/VERYSILENT'));
+      expect(args, contains('/SUPPRESSMSGBOXES'));
+      expect(args, contains('/NORESTART'));
+      expect(args.last, r'/DIR=D:\Apps\TV King');
     });
   });
 }

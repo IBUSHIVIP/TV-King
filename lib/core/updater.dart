@@ -11,8 +11,9 @@ import 'app_paths.dart';
 import 'network_route.dart';
 import 'window_memory.dart';
 
-/// 应用内升级（I7/I9）：检查 GitHub 最新 Release → 下载对应平台产物 →
-/// Windows 下载单文件免安装 exe 并交给新版启动器解压重启，Android 调起系统安装器。
+/// 应用内升级（I7/I9/I13）：检查 GitHub 最新 Release → 下载对应平台产物 →
+/// Windows 下载 Inno Setup 安装包并静默覆盖当前安装目录（保留开机自启选择与安装目录下的数据），
+/// 安装完成后自动重启新版；Android 调起系统安装器。
 ///
 /// 网络策略：站点业务流量必须国内直连（见 `SiteClient`）；GitHub 访问单独处理——
 /// Windows 上若系统代理（如 Clash）已开启则优先走系统代理，失败再回退直连：
@@ -49,102 +50,30 @@ class UpdateException implements Exception {
   String toString() => message;
 }
 
-/// Windows 单文件免安装版资产命名：`TVKing-win-x64-v1.4.0.exe`。
-const String windowsPortableAssetPrefix = 'TVKing-win-x64-v';
-const String windowsPortableAssetSuffix = '.exe';
+/// Windows 安装包资产命名：`TVKing-Setup-v1.5.3.exe`（Inno Setup 构建）。
+const String windowsInstallerAssetPrefix = 'TVKing-Setup-v';
+const String windowsInstallerAssetSuffix = '.exe';
 
-/// 单文件启动器启动内层应用时传入的环境变量：用户实际双击的入口 exe 完整路径。
-const String kLauncherExeEnv = 'TVKING_LAUNCHER_EXE';
+/// Windows 安装包的最小合理体积（低于 1 MB 视为无效，避免误把错误页当安装包）。
+const int kMinWindowsInstallerBytes = 1024 * 1024;
 
-/// Windows 单文件启动器的最小合理体积（低于 1 MB 视为无效，避免误把错误页当 exe）。
-const int kMinWindowsPortableBytes = 1024 * 1024;
+/// 从 exe 完整路径推导 Windows 安装目录（纯函数，供升级与测试复用）。
+String windowsInstallDirFromExe(String exePath) => File(exePath).parent.path;
 
-final RegExp _defaultPortableLauncherName = RegExp(
-  r'^TVKing-win-x64-v\d+(?:\.\d+)*\.exe$',
-  caseSensitive: false,
-);
+/// 当前运行实例的安装目录（`kekys.exe` 所在目录）。
+String currentWindowsInstallDir() =>
+    windowsInstallDirFromExe(Platform.resolvedExecutable);
 
-/// 是否是默认版本命名的单文件 exe（`TVKing-win-x64-v1.5.1.exe`）。
-bool isDefaultPortableLauncherName(String name) =>
-    _defaultPortableLauncherName.hasMatch(name);
-
-/// 更新后入口 exe 的文件名：默认版本命名改为新资产名；用户自定义的文件名保持不变。
-String portableLauncherTargetName(String entryName, String newAssetName) {
-  if (isDefaultPortableLauncherName(entryName) &&
-      newAssetName.toLowerCase().endsWith('.exe')) {
-    return newAssetName;
-  }
-  return entryName;
-}
-
-/// 把下载好的新单文件 exe 同步替换到用户原来的入口位置（桌面 / 自定义路径）。
-/// 成功返回新入口 exe 的完整路径；失败或入口不存在返回 null（调用方回退到更新目录启动）。
-Future<String?> syncPortableLauncherFile({
-  required File downloaded,
-  required String entryPath,
-  required UpdateInfo info,
-}) async {
-  if (!Platform.isWindows) return null;
-  final sep = Platform.pathSeparator;
-  final entry = File(entryPath);
-  if (!await entry.exists()) return null;
-  final entryDir = entry.parent.path;
-  final entryName = entryPath.split(RegExp(r'[\\/]')).last;
-  final targetName = portableLauncherTargetName(entryName, info.assetName);
-  final target = File('$entryDir$sep$targetName');
-  final samePath = target.path.toLowerCase() == entry.path.toLowerCase();
-  final stamp = DateTime.now().microsecondsSinceEpoch;
-  final temp = File('$entryDir$sep.tvking-$stamp.tmp');
-  File? movedEntry;
-  File? movedTarget;
-  try {
-    await downloaded.copy(temp.path);
-    if (!await looksLikeWindowsPortableExe(temp)) {
-      throw const FileSystemException('同步到入口的新启动器校验未通过');
-    }
-    if (await entry.exists()) {
-      final backup = File('$entryDir$sep.tvking-old-$stamp.bak');
-      await entry.rename(backup.path);
-      movedEntry = backup;
-    }
-    if (!samePath && await target.exists()) {
-      final backup = File('$entryDir$sep.tvking-old2-$stamp.bak');
-      await target.rename(backup.path);
-      movedTarget = backup;
-    }
-    await temp.rename(target.path);
-    for (final backup in [movedEntry, movedTarget]) {
-      if (backup == null) continue;
-      try {
-        if (await backup.exists()) await backup.delete();
-      } catch (_) {
-        // 备份清理失败不影响新入口使用。
-      }
-    }
-    AppLog.i('update', '入口启动文件已同步：${entry.path} → ${target.path}');
-    return target.path;
-  } catch (e) {
-    try {
-      if (await temp.exists()) await temp.delete();
-    } catch (_) {}
-    try {
-      if (movedTarget != null &&
-          await movedTarget.exists() &&
-          !await target.exists()) {
-        await movedTarget.rename(target.path);
-      }
-    } catch (_) {}
-    try {
-      if (movedEntry != null &&
-          await movedEntry.exists() &&
-          !await entry.exists()) {
-        await movedEntry.rename(entry.path);
-      }
-    } catch (_) {}
-    AppLog.w('update', '同步入口启动文件失败（将退回更新目录启动，不影响升级）：$e');
-    return null;
-  }
-}
+/// 应用内升级传给安装包的参数：静默安装到原安装目录，不重启系统；
+/// 若旧进程还在退出中则由安装器强制关闭占用文件的进程，安装完成后由安装器重新拉起新版。
+List<String> windowsInstallerArgs(String installDir) => [
+  '/VERYSILENT',
+  '/SUPPRESSMSGBOXES',
+  '/NORESTART',
+  '/CLOSEAPPLICATIONS',
+  '/FORCECLOSEAPPLICATIONS',
+  '/DIR=$installDir',
+];
 
 /// 语义化版本比较（只比较数字段；`v1.2.0` 与 `1.2.0` 等价，缺位按 0 处理）。
 /// 返回 <0 表示 a 更旧，0 相等，>0 表示 a 更新。
@@ -180,12 +109,12 @@ UpdateInfo? parseLatestRelease(
   if (version.isEmpty) return null;
 
   final prefix = switch (platform) {
-    'windows' => windowsPortableAssetPrefix,
+    'windows' => windowsInstallerAssetPrefix,
     'android' => 'kekys-android-v',
     _ => '',
   };
   final suffix = switch (platform) {
-    'windows' => windowsPortableAssetSuffix,
+    'windows' => windowsInstallerAssetSuffix,
     'android' => '.apk',
     _ => '',
   };
@@ -238,11 +167,11 @@ String formatBytes(int bytes) {
       : '${value.toStringAsFixed(1)} ${units[unit]}';
 }
 
-/// 判断下载到的文件是否像 Windows 单文件启动器：体积足够且开头是 PE 的 `MZ`。
-Future<bool> looksLikeWindowsPortableExe(File file) async {
+/// 判断下载到的文件是否像 Windows 安装包：体积足够且开头是 PE 的 `MZ`。
+Future<bool> looksLikeWindowsExecutable(File file) async {
   try {
     if (!await file.exists()) return false;
-    if (await file.length() < kMinWindowsPortableBytes) return false;
+    if (await file.length() < kMinWindowsInstallerBytes) return false;
     final raf = await file.open();
     try {
       final head = await raf.read(2);
@@ -254,9 +183,6 @@ Future<bool> looksLikeWindowsPortableExe(File file) async {
     return false;
   }
 }
-
-/// 应用内升级时传给新版单文件启动器的参数：等待当前 TV King 进程退出后再解压新版。
-List<String> windowsUpdateArgs(int pid) => ['--update', '--wait-pid', '$pid'];
 
 /// 绕过全局 `HttpOverrides`（站点流量强制 DIRECT 的那个）的独立 HTTP 客户端。
 /// 仅在更新检查 / 下载更新包时使用，不影响业务请求。
@@ -311,17 +237,17 @@ class Updater {
   }
 
   /// 更新包下载目录：
-  /// - Windows：`%APPDATA%\kekys\updates`（下次启动时自动清理旧包）
+  /// - Windows：`<安装目录>\data\updates`（下次启动时自动清理旧包）
   /// - Android：应用缓存目录 `updates/`（与 FileProvider 的 cache-path 对应）
   static Future<Directory> updatesDir() async {
     if (Platform.isAndroid || Platform.isIOS) {
       final tmp = await getTemporaryDirectory();
       return Directory('${tmp.path}${Platform.pathSeparator}updates');
     }
-    return Directory('${AppPaths.dataDir}${Platform.pathSeparator}updates');
+    return Directory(AppPaths.updatesDir);
   }
 
-  /// 启动时清理上一次更新残留（单文件 exe / 旧 APK）。
+  /// 启动时清理上一次更新残留（安装包 / 旧 APK）。
   static Future<void> cleanupStale() async {
     try {
       final dir = await updatesDir();
@@ -487,67 +413,54 @@ class Updater {
     );
   }
 
-  /// Windows：启动刚下载的新版单文件 exe（附带 `--wait-pid <当前PID>`），然后退出当前进程。
+  /// Windows：启动刚下载的 Inno Setup 安装包，静默覆盖当前安装目录，然后退出当前进程。
   ///
-  /// 新版单文件启动器会等待旧进程退出 → 将内嵌程序解压到
-  /// `%LOCALAPPDATA%\TVKing\versions\<新版本>\` → 启动新 `kekys.exe` → 清理旧版本目录。
-  /// 用户数据在 `%APPDATA%\kekys`，不受影响。正常情况下不会返回；出错时抛 [UpdateException]。
-  static Future<void> applyWindowsUpdate(UpdateInfo info, File launcher) async {
+  /// 参数 `/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /CLOSEAPPLICATIONS /FORCECLOSEAPPLICATIONS`
+  /// 让安装器无需交互完成升级；`/DIR=<当前安装目录>` 保证覆盖原路径；安装器通过
+  /// `UsePreviousTasks=yes` 保留用户之前的开机自启 / 桌面快捷方式选择；安装完成后
+  /// 安装器 `[Run]` 里的 postinstall 项会自动启动新版 `kekys.exe`。
+  /// 运行数据在 `<安装目录>\data`，不在安装包文件列表内，升级不会覆盖。
+  /// 正常情况下不会返回；出错时抛 [UpdateException]。
+  static Future<void> applyWindowsUpdate(UpdateInfo info, File installer) async {
     if (!Platform.isWindows) {
       throw const UpdateException('只有 Windows 版本使用这套更新流程。');
     }
     final sep = Platform.pathSeparator;
 
-    // 1) 简单校验下载文件，避免把错误页 / 半截文件当新版启动器运行。
-    if (!await looksLikeWindowsPortableExe(launcher)) {
+    // 1) 简单校验下载文件，避免把错误页 / 半截文件当新版安装包运行。
+    if (!await looksLikeWindowsExecutable(installer)) {
       throw const UpdateException(
-        '更新包不是有效的 Windows 单文件程序（可能下载不完整），已终止更新。请重试或到发布页手动下载。',
+        '更新包不是有效的 Windows 安装程序（可能下载不完整），已终止更新。请重试或到发布页手动下载。',
       );
     }
 
-    // 2) 确认能写入启动器所在目录（下载目录在 %APPDATA% 下，正常都可写）。
-    final probe = File('${launcher.parent.path}$sep.kekys_update_probe');
+    // 2) 确认能写入安装目录：安装包需要原地覆盖这里的程序文件。
+    final installDir = AppPaths.installDir;
+    final probe = File('$installDir$sep.kekys_update_probe');
     try {
       await probe.writeAsString('ok', flush: true);
       await probe.delete();
     } catch (_) {
-      throw UpdateException('更新目录不可写：${launcher.parent.path}');
+      throw UpdateException(
+        '安装目录不可写：$installDir。请关闭占用文件的程序后重试，或到发布页手动下载安装包。',
+      );
     }
 
-    // 3) 把新单文件 exe 同步替换到用户原来的入口位置（桌面 / 自定义路径），
-    //    这样桌面 exe 不会停留在旧版，也避免下次双击旧 exe 把运行版本拉回去。
-    var launchPath = launcher.path;
-    final entryPath = Platform.environment[kLauncherExeEnv]?.trim();
-    if (entryPath != null && entryPath.isNotEmpty) {
-      final entry = File(entryPath);
-      if (entry.path.toLowerCase() != launcher.path.toLowerCase() &&
-          await entry.exists()) {
-        final synced = await syncPortableLauncherFile(
-          downloaded: launcher,
-          entryPath: entryPath,
-          info: info,
-        );
-        if (synced != null) {
-          launchPath = synced;
-        }
-      }
-    }
-
-    // 4) 保存窗口状态与日志，启动新版单文件启动器，等待旧进程退出后由它完成解压与重启。
+    // 3) 保存窗口状态与日志，启动安装器静默安装到原安装目录，然后退出当前进程。
     try {
       await WindowMemory.saveNow();
     } catch (_) {}
     AppLog.i(
       'update',
-      '准备安装 v${info.version}：启动新版单文件程序 $launchPath'
-      '（等待当前进程 $pid 退出后解压到 LocalAppData）',
+      '准备静默安装 v${info.version}：运行安装包 ${installer.path}，'
+      '安装目录 $installDir，参数 ${windowsInstallerArgs(installDir).join(' ')}',
     );
     await Process.start(
-      launchPath,
-      windowsUpdateArgs(pid),
+      installer.path,
+      windowsInstallerArgs(installDir),
       mode: ProcessStartMode.detached,
     );
-    await Future<void>.delayed(const Duration(milliseconds: 350));
+    await Future<void>.delayed(const Duration(milliseconds: 500));
     exit(0);
   }
 

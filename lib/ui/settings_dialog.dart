@@ -150,9 +150,9 @@ class _SettingsDialogState extends State<_SettingsDialog> {
       );
       if (!mounted) return;
       if (Platform.isWindows) {
-        setState(() => _status = '下载完成，正在重启并切换到新版本…');
+        setState(() => _status = '下载完成，正在静默安装到当前安装目录并重启…');
         await widget.store.flush();
-        // 正常不会返回：会启动新版单文件程序并退出当前进程。
+        // 正常不会返回：会启动安装包原地静默升级、自动重启新版并退出当前进程。
         await Updater.applyWindowsUpdate(info, file);
       } else {
         setState(() => _status = '下载完成，正在调起系统安装程序…');
@@ -186,7 +186,7 @@ class _SettingsDialogState extends State<_SettingsDialog> {
         : (egress.ip.isEmpty
               ? '未知（${egress.message}）'
               : '${egress.ip}（${egress.location}）');
-    final platformText = isWindows ? 'Flutter Windows 桌面端（免安装版）' : 'Flutter Android 端';
+    final platformText = isWindows ? 'Flutter Windows 桌面端（安装版）' : 'Flutter Android 端';
     final labelStyle = t.labelSmall?.copyWith(color: c.textTertiary);
     final valueStyle = t.bodySmall?.copyWith(
       color: c.textPrimary,
@@ -452,6 +452,18 @@ class _SettingsDialogState extends State<_SettingsDialog> {
                             style: t.bodySmall?.copyWith(color: c.textSecondary),
                           ),
                         ],
+                        if (isWindows) ...[
+                          const SizedBox(height: 6),
+                          Text(
+                            '将自动安装到当前安装目录（${AppPaths.installDir}），'
+                            '覆盖原路径并自动重启；收藏、历史、设置与开机自启选择均保留。',
+                            style: t.bodySmall?.copyWith(
+                              color: c.textSecondary,
+                              height: 1.5,
+                              fontSize: compact ? 12.5 : 12,
+                            ),
+                          ),
+                        ],
                         const SizedBox(height: 12),
                         SizedBox(
                           width: double.infinity,
@@ -472,7 +484,7 @@ class _SettingsDialogState extends State<_SettingsDialog> {
                             label: Text(
                               _downloading
                                   ? '升级中，请稍候…'
-                                  : (isWindows ? '下载并升级' : '下载并安装'),
+                                  : (isWindows ? '下载并安装更新' : '下载并安装'),
                             ),
                           ),
                         ),

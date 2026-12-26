@@ -6,6 +6,7 @@ import 'dart:io';
 import 'package:ffi/ffi.dart';
 
 import 'app_log.dart';
+import 'app_paths.dart';
 
 /// 窗口位置 / 尺寸（单位：屏幕像素）。
 class WindowGeometry {
@@ -111,7 +112,7 @@ class WindowGeometry {
 /// 记住窗口位置 / 大小 / 是否最大化，下次启动恢复。
 ///
 /// 仅 Windows 生效：用 dart:ffi 直接调用 user32.dll（不引入第三方插件），
-/// 存储文件：`%APPDATA%\kekys\window.json`。
+/// 存储文件：`<安装目录>\data\window.json`（I13 起统一走 [AppPaths.windowFile]）。
 class WindowMemory {
   WindowMemory._();
 
@@ -231,14 +232,7 @@ class WindowMemory {
   /// 启动后前 3 秒不自动保存（此时窗口刚显示、最大化还在应用，避免把过渡状态写盘覆盖掉）。
   static DateTime? _saveNotBefore;
 
-  static File _windowFile() {
-    final base =
-        Platform.environment['APPDATA'] ??
-        Platform.environment['HOME'] ??
-        Directory.current.path;
-    final sep = Platform.pathSeparator;
-    return File('$base${sep}kekys${sep}window.json');
-  }
+  static File _windowFile() => File(AppPaths.windowFile);
 
   static int _findHwnd() {
     final api = _Win32.instance;

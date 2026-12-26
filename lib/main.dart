@@ -28,7 +28,8 @@ class _AppHttpOverrides extends HttpOverrides {
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   HttpOverrides.global = _AppHttpOverrides();
-  // 先解析平台数据目录：Windows 用 %APPDATA%\kekys，Android 用应用私有目录。
+  // 先解析平台数据目录：Windows 为安装目录\data（首次自动迁移旧 %APPDATA%\kekys 数据），
+  // Android 为应用私有目录。
   await AppPaths.init();
   AppLog.init(dir: AppPaths.logDir);
   // 清理上一次应用内更新留下的安装包 / 解压目录（失败忽略）。
@@ -38,6 +39,15 @@ Future<void> main() async {
     '==== 启动 $kAppName ${appVersionLabel()} | '
         '${Platform.operatingSystem} ${Platform.operatingSystemVersion} ====',
   );
+  if (Platform.isWindows) {
+    AppLog.i('app', '安装目录：${AppPaths.installDir}；数据目录：${AppPaths.dataDir}');
+    if (AppPaths.migratedFiles.isNotEmpty) {
+      AppLog.i(
+        'app',
+        '已从旧数据目录迁移：${AppPaths.migratedFiles.join('、')} → ${AppPaths.dataDir}',
+      );
+    }
+  }
   FlutterError.onError = (FlutterErrorDetails details) {
     AppLog.e('flutter', details.exceptionAsString(), null, details.stack);
     FlutterError.presentError(details);
