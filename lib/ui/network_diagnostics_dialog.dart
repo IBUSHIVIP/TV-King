@@ -87,7 +87,7 @@ class _NetworkDiagnosticsDialogState extends State<_NetworkDiagnosticsDialog> {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Text(
-                '同时检测直连出口、系统代理出口，以及站点在两种线路下的响应，帮助你判断问题出在本地代理还是站点服务器。',
+                '自动识别 Windows 系统代理或运行中的本机代理客户端，同时检测直连出口、代理出口，以及站点在两种线路下的响应，帮助你判断问题出在本地代理还是站点服务器。',
                 style: t.bodySmall?.copyWith(
                   color: c.textSecondary,
                   height: 1.5,
@@ -115,7 +115,7 @@ class _NetworkDiagnosticsDialogState extends State<_NetworkDiagnosticsDialog> {
                       ),
                       const SizedBox(height: 12),
                       Text(
-                        '正在检测直连、系统代理与站点…',
+                        '正在自动识别代理并检测站点…',
                         style: t.bodySmall?.copyWith(color: c.textSecondary),
                       ),
                     ],
@@ -268,6 +268,13 @@ class _DiagnosticsCard extends StatelessWidget {
     final p = report.siteProxy;
     final directEgress = report.directEgress;
     final proxyEgress = report.proxyEgress;
+    final proxyLabel = report.isLocalProxy ? '本机代理' : '系统代理';
+    final clientName = report.proxyClientName?.trim() ?? '';
+    final proxyValue = report.proxy == null
+        ? '未检测到系统代理或本机代理客户端'
+        : report.isLocalProxy
+        ? '${clientName.isEmpty ? '代理客户端' : clientName} · ${report.proxy}（系统代理未开启）'
+        : '${report.proxy}（系统代理已开启）';
     return Container(
       width: double.infinity,
       padding: const EdgeInsets.fromLTRB(12, 4, 12, 4),
@@ -279,11 +286,9 @@ class _DiagnosticsCard extends StatelessWidget {
       child: Column(
         children: [
           _DiagRow(
-            label: '系统代理',
-            value: report.proxy == null
-                ? '未检测到（仅直连）'
-                : report.proxy!,
-            state: _RowState.neutral,
+            label: report.proxy == null ? '代理' : proxyLabel,
+            value: proxyValue,
+            state: report.proxy == null ? _RowState.neutral : _RowState.ok,
           ),
           _DiagRow(
             label: '直连出口 IP',
@@ -311,7 +316,7 @@ class _DiagnosticsCard extends StatelessWidget {
           ),
           if (p != null)
             _DiagRow(
-              label: '站点 · 系统代理',
+              label: '站点 · $proxyLabel',
               value: p.summary,
               state: p.ok ? _RowState.ok : _RowState.fail,
             ),

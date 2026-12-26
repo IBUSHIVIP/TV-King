@@ -1,6 +1,6 @@
 # TV King（Flutter 双端客户端 · 个人自用）
 
-Flutter 单代码库，当前进度：**I11 完成**（Windows 单文件免安装 exe + Android，同一套代码；两个平台的发布包均由 GitHub Actions 构建，本地不打包；Windows 只下载一个 exe，首次启动自动释放到 LocalAppData；软件内可一键升级并同步替换桌面入口 exe；站点支持「智能直连 / 系统代理自动回退」并内置网络诊断）。
+Flutter 单代码库，当前进度：**I12 完成**（Windows 单文件免安装 exe + Android，同一套代码；两个平台的发布包均由 GitHub Actions 构建，本地不打包；Windows 只下载一个 exe，首次启动自动释放到 LocalAppData；软件内可一键升级并同步替换桌面入口 exe；代理自动识别——支持 Windows 系统代理与正在运行的本机代理客户端（SakuraCat / Clash 等），智能模式原站直连优先、失败自动回退代理并内置网络诊断）。
 
 ## 已有功能（I1）
 
@@ -155,15 +155,31 @@ Flutter 单代码库，当前进度：**I11 完成**（Windows 单文件免安�
 - 本地临时冒烟：用 csc 编译模拟 v1.4.0 桌面启动器与 v1.5.1 updates 启动器，验证 `--update` 时桌面旧 v1.4.0 被替换为 v1.5.1、旧文件删除、解压目录就绪、日志记录同步路径；另验证从桌面启动时内层应用收到正确的 `TVKING_LAUNCHER_EXE`
 - **升级说明**：v1.4.0/v1.5.0 用户本次点「下载并升级」后，只要旧 exe 仍以默认文件名放在桌面，桌面文件会自动变为 `TVKing-win-x64-v1.5.1.exe`；若旧 exe 改过名或放在其它目录，本次升级后请手动用新版 exe 替换一次（数据不受影响），从 v1.5.1 起后续更新都会自动同步原位置
 
+## I12 新增（代理自动识别：系统代理 + 本机代理客户端；原站直连优先）
+
+- 版本 `1.5.2+12`；解决「代理软件在运行，但网络诊断显示未检测到系统代理（仅直连）」的问题，软件现在自动识别两种代理形态：
+  1. Windows 系统代理（`ProxyEnable=1` 且 `ProxyServer` 可解析，沿用 I10）
+  2. **本机代理客户端**：系统代理开关未开启时，自动扫描正在运行的 SakuraCat / Clash / mihomo / v2rayN / Xray / sing-box / FlClash / NekoRay 等客户端进程的回环监听端口，并实际验证该端口是可用的 HTTP 代理（优先常用混合端口 7890 / 7897 / 12450），识别结果显示客户端名（如「SakuraCat · 127.0.0.1:12450」）
+- **智能模式的线路行为（原站直连优先）**
+  - 无论是否检测到代理，业务请求始终先直连原站点 `https://103.51.147.112:51120`；直连成功时站点/海报/播放器都不经过代理
+  - 直连连接层失败时，才自动切换并回退到检测到的系统代理或本机代理；线路确定后 `SiteNetwork.activeProxy` 让海报与 libmpv 播放器跟随同一出口
+  - 代理开关变化（系统代理启停或本机代理客户端退出/启动）时自动重新判定线路，关闭代理后自动恢复原站直连
+  - 应用内检查更新 / 下载更新包同样使用代理自动识别结果（系统代理或本机代理客户端），失败回退直连
+- **网络诊断与设置页**
+  - 诊断报告新增代理来源与客户端名：明确显示「系统代理（已开启）」或「本机代理 SakuraCat · 127.0.0.1:12450（系统代理未开启）」，并在直连/代理均超时时说明「可能是站点服务器或线路暂时故障，与代理开关无关」
+  - 设置页「网络与代理」显示自动识别结果，说明智能模式「优先直连原站点 → 识别到代理时回退该代理 → 关闭代理恢复直连」
+- 单测新增 `test/i12_proxy_detect_test.dart` 9 条（netstat/tasklist 解析、客户端名识别、候选端口筛选与排序、端口验证挑选、假代理探测、本机代理 vs 系统代理诊断结论）；`flutter analyze` 无问题，`flutter test` 共 83 条全过
+- 本机实测（2026-12-26 19:5x）：系统代理开启时识别为「系统代理 127.0.0.1:12450」；绕过系统代理开关直接跑本机快照识别，准确得到「本机代理（SakuraCat）127.0.0.1:12450」；网络诊断同时探测直连与代理站点（当前站点仍超时，见 I10/I11 说明）
+
 ## 发布流程（只走 GitHub）
 
-1. 修改 `pubspec.yaml` 的 `version`（如 `1.5.2+12`），同步 `lib/core/app_info.dart` 的 `kAppVersion` / `kAppBuild`
+1. 修改 `pubspec.yaml` 的 `version`（如 `1.5.3+13`），同步 `lib/core/app_info.dart` 的 `kAppVersion` / `kAppBuild`
 2. 本地只跑检查：`flutter analyze`、`flutter test`（本地不打包，Windows / Android 都不打）
 3. `git add -A && git commit -m "..." && git push origin main`
-4. 打标签并推送：`git tag -a v1.5.2 -m "TV King v1.5.2" && git push origin v1.5.2`
+4. 打标签并推送：`git tag -a v1.5.3 -m "TV King v1.5.3" && git push origin v1.5.3`
 5. 在 GitHub Actions 等「Windows & Android Release」跑完（`build-windows` → `build-android`），去 Releases 下载：
-   - Windows：`TVKing-win-x64-v1.5.2.exe`（单个 exe，双击运行）
-   - Android：`kekys-android-v1.5.2.apk`
+   - Windows：`TVKing-win-x64-v1.5.3.exe`（单个 exe，双击运行）
+   - Android：`kekys-android-v1.5.3.apk`
 6. Android 安装：手机允许「安装未知来源应用」后直接安装；同签名密钥下新版本可直接覆盖升级（不用卸载旧版）
 7. 已经装了旧版的设备**不用手动重新下载**：打开软件 → 右上角齿轮「设置与关于」→ 检查更新 →「下载并升级 / 下载并安装」（Windows 自动替换文件并重启；Android 调起系统安装器）
 
@@ -175,9 +191,9 @@ Flutter 单代码库，当前进度：**I11 完成**（Windows 单文件免安�
 
 ```
 lib/
-  core/site_client.dart      HTTP 客户端：I10 智能直连/系统代理回退（三种线路模式）、跳过证书、内存缓存、请求日志
-  core/network_route.dart    I10：线路模式枚举、Windows 系统代理检测、代理串规范化、SiteNetwork 当前出口、尝试顺序
-  core/network_diagnostics.dart I10：直连/代理出口 IP 与站点探测、诊断结论评估（纯函数）
+  core/site_client.dart      HTTP 客户端：I10 智能直连/代理回退（三种线路模式）、I12 默认使用代理自动识别、跳过证书、内存缓存、请求日志
+  core/network_route.dart    I10 线路模式、Windows 系统代理检测、代理串规范化、SiteNetwork 当前出口、尝试顺序；I12 ProxyAutoDetector（系统代理 + 本机代理客户端扫描/端口验证）
+  core/network_diagnostics.dart I10/I12 直连/代理出口 IP 与站点探测、区分系统代理与本机代理的诊断结论（纯函数）
   core/models.dart           数据模型
   core/local_store.dart      I2–I4：线路统计/观看进度/倍速音量/搜索历史/收藏（%APPDATA%\kekys\state.json）；I7 主题；I10 线路模式
   core/app_info.dart         I5：应用名 / 版本号 / 仓库地址（与 pubspec.yaml 同步）
@@ -195,8 +211,8 @@ lib/
   ui/library_page.dart       I4：我的片库（收藏 / 观看历史 / 一键续播 / 清空历史）
   ui/detail_page.dart        详情页（自动选线 + 续播横幅 + 线路成功率 + 收藏 + 线路/选集）
   ui/player_page.dart        播放页（自动换线 + 连播 + 倍速/音量 + 断点续播 + 快捷键 + 顶部控制栏/全屏）
-  ui/settings_dialog.dart    I7：设置与关于（外观主题 / 网络与代理 / 系统代理状态与网络诊断 / 检查更新与下载进度）
-  ui/network_diagnostics_dialog.dart I10：网络诊断对话框（自动探测、结论卡、四项明细）
+  ui/settings_dialog.dart    I7/I10/I12：设置与关于（外观主题 / 网络与代理 / 代理自动识别状态与网络诊断 / 检查更新与下载进度）
+  ui/network_diagnostics_dialog.dart I10/I12：网络诊断对话框（自动识别代理、结论卡、明细区分系统代理/本机代理）
   ui/widgets/common.dart     海报卡片、骨架屏、加载/错误/空态
   ui/widgets/player_controls.dart  I8：播放页顶部悬浮圆角控制栏（宽屏两行 / 窄屏三行）
   assets/branding/           I8：TV King SVG 原图与 512px 品牌图标 PNG
@@ -212,6 +228,7 @@ test/i7_core_test.dart       I7/I9 单元测试（11 条：版本比较、Releas
 test/player_controls_test.dart  I8 控制栏 Widget 测试（4 条：圆角刻度、宽屏回调、窄屏不溢出、末集/全屏/无时长态）
 test/i10_network_test.dart   I10 单元测试（16 条：代理串规范化、线路模式、自动回退、503 不重试、代理优先回退、失败文案、持久化、6 种诊断结论）
 test/i11_launcher_sync_test.dart I11 入口 exe 同步测试（8 条：文件名策略、替换/覆盖/自定义名/回滚/幂等）
+test/i12_proxy_detect_test.dart I12 代理自动识别测试（9 条：netstat/tasklist 解析、客户端名、候选端口排序、端口验证、假代理探测、本机代理诊断结论）
 .github/workflows/ci.yml               CI：analyze + test
 .github/workflows/windows-release.yml  Windows & Android 发布：tag 触发构建 + 单文件 exe / apk + GitHub Release
 ```
@@ -237,7 +254,7 @@ flutter pub get
 flutter run -d windows            # 调试运行（需要本地调试时用）
 dart run tool/smoke.dart          # 主链路冒烟（频道/搜索/详情/m3u8）
 dart run tool/show_smoke.dart     # 影视库筛选/翻页冒烟
-flutter test                      # 解析器 + 本地状态 + I5–I11 全量单测（74 条）
+flutter test                      # 解析器 + 本地状态 + I5–I12 全量单测（83 条）
 flutter analyze
 ```
 
@@ -245,7 +262,7 @@ flutter analyze
 
 ## 构建注意事项
 
-1. **国内 IP 与代理（I10）**：站点只对国内 IP 开放。客户端默认「智能」线路：优先直连并跳过证书校验，直连失败且检测到 Windows 系统代理时自动改走系统代理，海报与 libmpv 播放器同步跟随；设置页可切「始终直连 / 系统代理优先」并运行「网络诊断」。若代理为 TUN / 全局模式且出口为境外 IP，系统层会接管流量，请在代理客户端为 `103.51.147.112` 与播放域名加直连规则。应用内更新通道仍优先系统代理、失败回退直连。
+1. **国内 IP 与代理（I10/I12）**：站点只对国内 IP 开放。客户端默认「智能」线路：始终优先直连原站点并跳过证书校验；直连失败时，自动识别 Windows 系统代理，或系统代理开关未开时自动识别正在运行的本机代理客户端（SakuraCat / Clash 等回环代理端口），改走该代理，海报与 libmpv 播放器同步跟随；关闭代理后自动恢复原站直连。设置页可切「始终直连 / 系统代理优先」并运行「网络诊断」。若代理为 TUN / 全局模式且出口为境外 IP，系统层会接管流量，请在代理客户端为 `103.51.147.112` 与播放域名加直连规则。应用内更新通道同样优先使用自动识别到的代理、失败回退直连。
 2. **插件符号链接**：`flutter` 在 Windows 上需要为插件建符号链接，要求开启「开发者模式」或在管理员终端构建。本机当前未开开发者模式，已在 `windows/flutter/ephemeral/.plugin_symlinks/` 手动建立了 4 个目录联接（junction）绕过；如果 `flutter clean` 或重建后报 `Building with plugins requires symlink support`，重新执行下面命令或开启开发者模式：
    ```powershell
    $j = Get-Content .flutter-plugins-dependencies -Raw | ConvertFrom-Json

@@ -253,7 +253,7 @@ void main() {
             isA<SiteException>().having(
               (e) => e.message,
               'message',
-              allOf(contains('网络连接失败'), contains('当前未使用代理')),
+              allOf(contains('网络连接失败'), contains('当前未检测到可用代理')),
             ),
           ),
         );
@@ -324,12 +324,12 @@ void main() {
         failures: ['直连：连接超时（7 秒）'],
         proxy: '127.0.0.1:7890',
       );
-      expect(onlyDirect, contains('当前未使用代理'));
+      expect(onlyDirect, contains('当前未检测到可用代理'));
       final both = buildSiteConnectFailureMessage(
         failures: ['直连：连接超时（7 秒）', '系统代理（127.0.0.1:7890）：连接超时（7 秒）'],
         proxy: '127.0.0.1:7890',
       );
-      expect(both, contains('直连与系统代理'));
+      expect(both, contains('直连与代理'));
       expect(both, contains('网络诊断'));
     });
   });

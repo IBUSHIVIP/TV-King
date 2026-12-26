@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 import 'dart:io';
 
 import 'app_log.dart';
@@ -128,6 +129,307 @@ class SystemProxyDetector {
 
   static void invalidate() {
     _cachedAt = DateTime.fromMillisecondsSinceEpoch(0);
+  }
+}
+
+/// 代理来源：Windows 系统代理，或自动识别到的本机代理客户端。
+enum ProxySource { system, localApp }
+
+/// 一次代理自动识别的结果（I12）。
+class ProxyDetection {
+  const ProxyDetection({this.address, this.source, this.clientName});
+
+  const ProxyDetection.none()
+    : address = null,
+      source = null,
+      clientName = null;
+
+  /// 可用的 `host:port`；null 表示未检测到。
+  final String? address;
+  final ProxySource? source;
+
+  /// 本机代理客户端名称（如 `SakuraCat` / `Clash / Mihomo`）。
+  final String? clientName;
+
+  bool get hasProxy => address != null;
+  bool get isLocalApp => source == ProxySource.localApp;
+
+  /// 面向用户的线路名称。
+  String get routeLabel {
+    if (address == null) return '未检测到代理';
+    if (isLocalApp) {
+      final name = clientName?.trim() ?? '';
+      return name.isEmpty ? '本机代理' : '本机代理（$name）';
+    }
+    return '系统代理';
+  }
+
+  String get displayText =>
+      address == null ? '未检测到代理' : '$routeLabel $address';
+}
+
+/// 本机代理客户端在回环地址上的监听端口。
+class LocalProxyPort {
+  const LocalProxyPort({
+    required this.host,
+    required this.port,
+    required this.pid,
+  });
+
+  final String host;
+  final int port;
+  final int pid;
+
+  String get address => host.contains(':') ? '[$host]:$port' : '$host:$port';
+}
+
+/// 解析 `netstat -ano -p tcp` 输出中的 LISTENING 端口。
+///
+/// 只保留本机回环 / 通配地址（127.0.0.1、0.0.0.0、[::1]、[::]）。
+List<LocalProxyPort> parseNetstatListeners(String output) {
+  final result = <LocalProxyPort>[];
+  for (final raw in const LineSplitter().convert(output)) {
+    final line = raw.trim();
+    if (!line.startsWith('TCP')) continue;
+    final parts = line.split(RegExp(r'\s+'));
+    if (parts.length < 5) continue;
+    final state = parts[3].toUpperCase();
+    if (state != 'LISTENING' && parts[3] != '侦听') continue;
+    final pid = int.tryParse(parts[4]);
+    if (pid == null) continue;
+    final local = parts[1];
+    final colon = local.lastIndexOf(':');
+    if (colon <= 0) continue;
+    final port = int.tryParse(local.substring(colon + 1));
+    if (port == null || port <= 0) continue;
+    final hostRaw = local.substring(0, colon);
+    final String host;
+    if (hostRaw == '127.0.0.1') {
+      host = '127.0.0.1';
+    } else if (hostRaw == '0.0.0.0') {
+      host = '127.0.0.1';
+    } else if (hostRaw == '[::1]') {
+      host = '::1';
+    } else if (hostRaw == '[::]') {
+      host = '127.0.0.1';
+    } else {
+      continue;
+    }
+    result.add(LocalProxyPort(host: host, port: port, pid: pid));
+  }
+  return result;
+}
+
+/// 解析 `tasklist /fo csv /nh` 输出：`"core.exe","9768",...` → {pid: 进程名}。
+Map<int, String> parseTaskListCsv(String output) {
+  final result = <int, String>{};
+  final re = RegExp(r'^"([^"]*)","(\d+)"');
+  for (final raw in const LineSplitter().convert(output)) {
+    final m = re.firstMatch(raw.trim());
+    if (m == null) continue;
+    final pid = int.tryParse(m.group(2)!);
+    if (pid != null) result[pid] = m.group(1)!;
+  }
+  return result;
+}
+
+/// 已知代理客户端进程名 → 展示名称；无法识别的进程返回 null。
+///
+/// `core.exe` 是多个客户端（SakuraCat / Clash Verge 等）共用的内核名，
+/// 这里返回空串表示「通用代理内核」，由调用方结合同一快照中的客户端名补全。
+String? proxyClientNameFor(String imageName) {
+  final n = imageName.trim().toLowerCase();
+  if (n.isEmpty) return null;
+  if (n.contains('sakuracat')) return 'SakuraCat';
+  if (n.contains('clash') || n.contains('mihomo')) return 'Clash / Mihomo';
+  if (n.contains('v2ray') || n.contains('xray')) return 'v2rayN / Xray';
+  if (n.contains('sing-box') || n.contains('singbox')) return 'sing-box';
+  if (n.contains('flclash')) return 'FlClash';
+  if (n.contains('nekoray')) return 'NekoRay';
+  if (n.contains('shadowsocks') || n.contains('ssr')) return 'Shadowsocks';
+  if (n.contains('hiddify')) return 'Hiddify';
+  if (n.contains('karing')) return 'Karing';
+  if (n == 'core.exe') return '';
+  return null;
+}
+
+/// 本机代理候选端口。
+class LocalProxyCandidate {
+  const LocalProxyCandidate({
+    required this.address,
+    required this.port,
+    required this.clientName,
+  });
+
+  final String address;
+  final int port;
+  final String clientName;
+}
+
+/// 从 netstat/tasklist 快照中筛选代理进程的监听端口，并按常用代理端口排序。
+List<LocalProxyCandidate> planLocalProxyCandidates({
+  required String netstatOutput,
+  required String taskListOutput,
+}) {
+  const preferredPorts = [
+    7890,
+    7897,
+    12450,
+    7891,
+    1080,
+    10809,
+    10808,
+    2080,
+    20171,
+    1082,
+    7892,
+    2334,
+  ];
+  final procs = parseTaskListCsv(taskListOutput);
+  final matchedPids = <int>{};
+  String? knownName;
+  for (final entry in procs.entries) {
+    final name = proxyClientNameFor(entry.value);
+    if (name == null) continue;
+    matchedPids.add(entry.key);
+    if (name.isNotEmpty) {
+      if (knownName == null || name == 'SakuraCat') knownName = name;
+    }
+  }
+  final candidates = <LocalProxyCandidate>[];
+  final seen = <String>{};
+  for (final port in parseNetstatListeners(netstatOutput)) {
+    if (!matchedPids.contains(port.pid)) continue;
+    if (!seen.add(port.address)) continue;
+    candidates.add(
+      LocalProxyCandidate(
+        address: port.address,
+        port: port.port,
+        clientName: knownName ?? '本地代理',
+      ),
+    );
+  }
+  int rank(LocalProxyCandidate c) {
+    final idx = preferredPorts.indexOf(c.port);
+    return idx >= 0 ? idx : preferredPorts.length + c.port;
+  }
+
+  candidates.sort((a, b) => rank(a).compareTo(rank(b)));
+  return candidates;
+}
+
+/// 验证某个 `host:port` 确实是可用的 HTTP 代理（通过它访问一次国内 HTTP 探测页）。
+Future<bool> verifyLocalHttpProxy(
+  String address, {
+  Duration timeout = const Duration(milliseconds: 1800),
+}) async {
+  final client = HttpClient()
+    ..connectionTimeout = timeout
+    ..findProxy = ((uri) => 'PROXY $address')
+    ..badCertificateCallback = ((certificate, host, port) => true);
+  try {
+    final req = await client
+        .getUrl(Uri.parse('http://www.baidu.com/'))
+        .timeout(timeout);
+    req.headers.set(
+      'User-Agent',
+      'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 '
+          '(KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36',
+    );
+    req.headers.set('Connection', 'close');
+    final resp = await req.close().timeout(timeout);
+    await resp.drain<void>().timeout(timeout);
+    return resp.statusCode >= 200 && resp.statusCode < 400;
+  } catch (_) {
+    return false;
+  } finally {
+    client.close(force: true);
+  }
+}
+
+/// 代理自动识别（I12）：
+/// 1. 优先读取 Windows 系统代理（`ProxyEnable=1`）；
+/// 2. 系统代理开关未开启时，识别正在运行的本机代理客户端（SakuraCat / Clash 等）
+///    的回环监听端口，并验证其中一个确实是可用的 HTTP 代理端口；
+/// 3. 结果短缓存 5 秒；设置页 / 网络诊断使用 `force: true` 读取最新值。
+class ProxyAutoDetector {
+  ProxyAutoDetector._();
+
+  static const Duration _cacheTtl = Duration(seconds: 5);
+  static ProxyDetection _cached = const ProxyDetection.none();
+  static DateTime _cachedAt = DateTime.fromMillisecondsSinceEpoch(0);
+  static String? _lastLoggedKey;
+
+  static Future<ProxyDetection> detect({bool force = false}) async {
+    final now = DateTime.now();
+    if (!force && now.difference(_cachedAt) < _cacheTtl) return _cached;
+
+    ProxyDetection result;
+    final system = await SystemProxyDetector.detect(force: force);
+    if (system != null) {
+      result = ProxyDetection(
+        address: system,
+        source: ProxySource.system,
+      );
+    } else if (!Platform.isWindows) {
+      result = const ProxyDetection.none();
+    } else {
+      result = await _detectLocalApp();
+    }
+
+    _cached = result;
+    _cachedAt = DateTime.now();
+    final key =
+        '${result.source?.name}:${result.address}:${result.clientName ?? ''}';
+    if (key != _lastLoggedKey) {
+      _lastLoggedKey = key;
+      AppLog.i('net', '代理自动识别：${result.displayText}');
+    }
+    return result;
+  }
+
+  static Future<ProxyDetection> _detectLocalApp() async {
+    try {
+      final outputs = await Future.wait([
+        Process.run('netstat', ['-ano', '-p', 'tcp']),
+        Process.run('tasklist', ['/fo', 'csv', '/nh']),
+      ]);
+      return await detectFromSnapshot(
+        netstatOutput: '${outputs[0].stdout}',
+        taskListOutput: '${outputs[1].stdout}',
+        verify: verifyLocalHttpProxy,
+      );
+    } catch (e) {
+      AppLog.w('net', '自动识别本机代理客户端失败: $e');
+      return const ProxyDetection.none();
+    }
+  }
+
+  /// 从命令输出快照计算本机代理（纯解析 + 可注入 verify，便于单测）。
+  static Future<ProxyDetection> detectFromSnapshot({
+    required String netstatOutput,
+    required String taskListOutput,
+    required Future<bool> Function(String address) verify,
+  }) async {
+    final candidates = planLocalProxyCandidates(
+      netstatOutput: netstatOutput,
+      taskListOutput: taskListOutput,
+    );
+    for (final candidate in candidates) {
+      if (await verify(candidate.address)) {
+        return ProxyDetection(
+          address: candidate.address,
+          source: ProxySource.localApp,
+          clientName: candidate.clientName,
+        );
+      }
+    }
+    return const ProxyDetection.none();
+  }
+
+  static void invalidate() {
+    _cachedAt = DateTime.fromMillisecondsSinceEpoch(0);
+    SystemProxyDetector.invalidate();
   }
 }
 

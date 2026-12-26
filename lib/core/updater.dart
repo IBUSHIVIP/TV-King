@@ -336,9 +336,11 @@ class Updater {
     } catch (_) {}
   }
 
-  /// 尝试读取 Windows 系统代理（Internet Settings）。非 Windows 或未开启返回 null。
-  static Future<String?> detectSystemProxy() =>
-      SystemProxyDetector.detect(force: true);
+  /// 自动识别可用代理：Windows 系统代理或正在运行的本机代理客户端。
+  static Future<String?> detectSystemProxy() async {
+    final detection = await ProxyAutoDetector.detect(force: true);
+    return detection.address;
+  }
 
   /// 检查最新版本：有新版本返回 [UpdateInfo]，已是最新返回 null；网络/解析失败抛 [UpdateException]。
   static Future<UpdateInfo?> checkForUpdate({String? platform}) async {
@@ -402,7 +404,7 @@ class Updater {
       }
     }
     throw UpdateException(
-      '无法连接 GitHub 检查更新。国内网络可能访问受限，请临时开启代理（系统代理）后重试，'
+      '无法连接 GitHub 检查更新。国内网络可能访问受限，请临时开启系统代理或本机代理客户端后重试，'
       '或前往发布页手动下载：$kAppRepoUrl/releases',
     );
   }

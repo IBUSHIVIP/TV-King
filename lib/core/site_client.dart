@@ -34,20 +34,21 @@ String buildSiteConnectFailureMessage({
   final detail = failures.join('；');
   final triedProxy = proxy != null && failures.length > 1;
   if (triedProxy) {
-    return '网络连接失败：直连与系统代理（$proxy）均未能连通（$detail）。'
+    return '网络连接失败：直连与代理（$proxy）均未能连通（$detail）。'
         '可能是站点服务器暂时不可用，或当前网络（含 TUN 全局代理）拦截了访问。'
         '请稍后重试，或在首页点「网络诊断」查看。';
   }
   return '网络连接失败：无法直连 ${SiteClient.hostLabel}（$detail）。'
-      '当前未使用代理：可能是站点服务器暂时不可用，也可能是代理处于 TUN 全局模式接管了流量。'
+      '当前未检测到可用代理：可能是站点服务器暂时不可用，也可能是站点线路故障。'
       '可到「设置与关于 → 网络与代理」运行诊断。';
 }
 
-/// 站点 HTTP 客户端（I10：代理兼容）。
+/// 站点 HTTP 客户端（I10：代理兼容；I12：自动识别本机代理客户端）。
 ///
-/// 站点只对国内 IP 开放，默认策略是「智能直连」：
-/// 1. 优先直连（`findProxy = DIRECT`，不读系统代理），保持国内出口 IP；
-/// 2. 直连遇到连接层失败且检测到 Windows 系统代理时，自动改走系统代理重试；
+/// 站点只对国内 IP 开放，默认策略是「原站直连优先」：
+/// 1. 优先直连原站点（`findProxy = DIRECT`），保持国内出口 IP；
+/// 2. 直连遇到连接层失败时，若检测到 Windows 系统代理或正在运行的本机代理客户端
+///    （SakuraCat / Clash 等，即使系统代理开关未开），自动改走该代理重试；
 /// 3. 站点返回 HTTP 5xx 时不再回退（服务器已响应，属于站点故障）；
 /// 4. 线路确定后更新 [SiteNetwork.activeProxy]，让海报与播放器（libmpv）跟随同一出口；
 /// 5. 站点证书 CN 与访问 IP 不匹配 —— 仅对本客户端跳过证书校验；
@@ -62,7 +63,8 @@ class SiteClient {
   }) : endpoint = baseUrl ?? SiteClient.baseUrl,
        _proxyDetector =
            proxyDetector ??
-           (({bool force = false}) => SystemProxyDetector.detect(force: force)),
+           (({bool force = false}) async =>
+               (await ProxyAutoDetector.detect(force: force)).address),
        _routeMode = routeMode ?? (() => SiteRouteMode.auto);
 
   static const String baseUrl = 'https://103.51.147.112:51120';

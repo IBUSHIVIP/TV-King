@@ -60,7 +60,7 @@ class _SettingsDialogState extends State<_SettingsDialog> {
   String _status = '';
   int _received = 0;
   int _total = 0;
-  String? _proxy;
+  ProxyDetection? _proxy;
   bool _proxyLoaded = false;
 
   @override
@@ -76,7 +76,7 @@ class _SettingsDialogState extends State<_SettingsDialog> {
   }
 
   Future<void> _refreshProxy() async {
-    final proxy = await SystemProxyDetector.detect(force: true);
+    final proxy = await ProxyAutoDetector.detect(force: true);
     if (!mounted) return;
     setState(() {
       _proxy = proxy;
@@ -283,7 +283,7 @@ class _SettingsDialogState extends State<_SettingsDialog> {
                 _SectionLabel('网络与代理', style: labelStyle),
                 const SizedBox(height: 6),
                 Text(
-                  '站点仅对国内 IP 开放。智能模式优先直连；直连失败且系统代理已开启时，自动改走系统代理，海报与播放器同步跟随。',
+                  '站点仅对国内 IP 开放。智能模式优先直连原站点；直连失败时，自动识别 Windows 系统代理或正在运行的本机代理客户端（如 SakuraCat、Clash），改走该代理，海报与播放器同步跟随；关闭代理后自动恢复原站直连。',
                   style: t.bodySmall?.copyWith(
                     color: c.textSecondary,
                     height: 1.5,
@@ -318,7 +318,7 @@ class _SettingsDialogState extends State<_SettingsDialog> {
                       mainAxisSize: MainAxisSize.min,
                       children: [
                         Icon(
-                          _proxy == null
+                          _proxy == null || !_proxy!.hasProxy
                               ? Icons.wifi_tethering_off_rounded
                               : Icons.wifi_tethering_rounded,
                           size: 16,
@@ -327,10 +327,12 @@ class _SettingsDialogState extends State<_SettingsDialog> {
                         const SizedBox(width: 6),
                         Text(
                           !_proxyLoaded
-                              ? '正在读取系统代理…'
-                              : (_proxy == null
-                                    ? '系统代理：未检测到'
-                                    : '系统代理：$_proxy'),
+                              ? '正在自动识别代理…'
+                              : (_proxy == null || !_proxy!.hasProxy
+                                    ? '未检测到系统代理或本机代理客户端'
+                                    : _proxy!.isLocalApp
+                                    ? '本机代理：${_proxy!.clientName ?? '代理客户端'}（${_proxy!.address}，系统代理未开启）'
+                                    : '系统代理：${_proxy!.address}'),
                           style: t.bodySmall?.copyWith(
                             color: c.textSecondary,
                             fontSize: compact ? 13 : 12.5,
