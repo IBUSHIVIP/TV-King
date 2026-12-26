@@ -197,6 +197,11 @@ Flutter 单代码库，当前进度：**I13 完成**（Windows 本地安装版 +
 - **首次迁移说明**：v1.5.2 及更早版本的更新器只识别旧资产 `TVKing-win-x64-v*.exe`，因此从旧便携版升级到 v1.5.3 需**手动下载一次** `TVKing-Setup-v1.5.3.exe` 安装；安装后旧数据自动迁移，桌面旧 `TVKing-win-x64-v1.5.2.exe` 与 `%LOCALAPPDATA%\TVKing` 旧释放目录可自行删除。从 v1.5.3 起，后续版本可在软件内「检查更新 → 下载并安装更新」自动完成原地覆盖升级
 - 单测：`test/i7_core_test.dart` 更新为安装包选包/校验/静默参数；新增 `test/i13_installer_test.dart` 7 条（数据目录纯函数、安装目录创建、旧数据迁移且不删旧文件、已有文件不覆盖/旧目录缺失、Inno 脚本约束、工作流一致性、版本号同步）；`flutter analyze` 无问题，`flutter test` 共 82 条全过
 - Android 流程不变：仍为 `kekys-android-v*.apk`，应用内更新调起系统安装器，签名密钥与 Secrets 不变
+- **v1.5.3 构建与验证记录**（release run `51951386632`，commit `9dd423d`）
+  - Windows 安装包 `TVKing-Setup-v1.5.3.exe`：25,489,723 字节，sha256 `69791bfa6927db77773cce693c77340bf1a87d10b162af4b410511827eb93a61`，ProductVersion `1.5.3`
+  - Android APK `kekys-android-v1.5.3.apk`：96,230,323 字节，sha256 `9648d4d922395f3006ceaefe5fdcb1bc1f2e7f577796dc82d232f2bdc66ae3fb`，V2 签名证书 SHA-256 `24fc50ea069cbe0edd3d0ea8b44abd2df1c6e2c1cb3a6371f446aed15eae8a91` 未变
+  - 安装包已在隔离临时目录验证：静默安装到含空格路径、autostart 注册表项、旧 `%APPDATA%\kekys` 数据迁移到 `<安装目录>\TVKingData`、运行中按更新器参数静默覆盖原目录并自动重启新版（数据/自启动保留、`updates\` 启动后清空）、卸载清理快捷方式与自启动值并保留用户数据
+  - GitHub Release：https://github.com/IBUSHIVIP/TV-King/releases/tag/v1.5.3
 
 ## 发布流程（只走 GitHub）
 
