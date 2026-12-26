@@ -53,8 +53,98 @@ class UpdateException implements Exception {
 const String windowsPortableAssetPrefix = 'TVKing-win-x64-v';
 const String windowsPortableAssetSuffix = '.exe';
 
+/// 单文件启动器启动内层应用时传入的环境变量：用户实际双击的入口 exe 完整路径。
+const String kLauncherExeEnv = 'TVKING_LAUNCHER_EXE';
+
 /// Windows 单文件启动器的最小合理体积（低于 1 MB 视为无效，避免误把错误页当 exe）。
 const int kMinWindowsPortableBytes = 1024 * 1024;
+
+final RegExp _defaultPortableLauncherName = RegExp(
+  r'^TVKing-win-x64-v\d+(?:\.\d+)*\.exe$',
+  caseSensitive: false,
+);
+
+/// 是否是默认版本命名的单文件 exe（`TVKing-win-x64-v1.5.1.exe`）。
+bool isDefaultPortableLauncherName(String name) =>
+    _defaultPortableLauncherName.hasMatch(name);
+
+/// 更新后入口 exe 的文件名：默认版本命名改为新资产名；用户自定义的文件名保持不变。
+String portableLauncherTargetName(String entryName, String newAssetName) {
+  if (isDefaultPortableLauncherName(entryName) &&
+      newAssetName.toLowerCase().endsWith('.exe')) {
+    return newAssetName;
+  }
+  return entryName;
+}
+
+/// 把下载好的新单文件 exe 同步替换到用户原来的入口位置（桌面 / 自定义路径）。
+/// 成功返回新入口 exe 的完整路径；失败或入口不存在返回 null（调用方回退到更新目录启动）。
+Future<String?> syncPortableLauncherFile({
+  required File downloaded,
+  required String entryPath,
+  required UpdateInfo info,
+}) async {
+  if (!Platform.isWindows) return null;
+  final sep = Platform.pathSeparator;
+  final entry = File(entryPath);
+  if (!await entry.exists()) return null;
+  final entryDir = entry.parent.path;
+  final entryName = entryPath.split(RegExp(r'[\\/]')).last;
+  final targetName = portableLauncherTargetName(entryName, info.assetName);
+  final target = File('$entryDir$sep$targetName');
+  final samePath = target.path.toLowerCase() == entry.path.toLowerCase();
+  final stamp = DateTime.now().microsecondsSinceEpoch;
+  final temp = File('$entryDir$sep.tvking-$stamp.tmp');
+  File? movedEntry;
+  File? movedTarget;
+  try {
+    await downloaded.copy(temp.path);
+    if (!await looksLikeWindowsPortableExe(temp)) {
+      throw const FileSystemException('同步到入口的新启动器校验未通过');
+    }
+    if (await entry.exists()) {
+      final backup = File('$entryDir$sep.tvking-old-$stamp.bak');
+      await entry.rename(backup.path);
+      movedEntry = backup;
+    }
+    if (!samePath && await target.exists()) {
+      final backup = File('$entryDir$sep.tvking-old2-$stamp.bak');
+      await target.rename(backup.path);
+      movedTarget = backup;
+    }
+    await temp.rename(target.path);
+    for (final backup in [movedEntry, movedTarget]) {
+      if (backup == null) continue;
+      try {
+        if (await backup.exists()) await backup.delete();
+      } catch (_) {
+        // 备份清理失败不影响新入口使用。
+      }
+    }
+    AppLog.i('update', '入口启动文件已同步：${entry.path} → ${target.path}');
+    return target.path;
+  } catch (e) {
+    try {
+      if (await temp.exists()) await temp.delete();
+    } catch (_) {}
+    try {
+      if (movedTarget != null &&
+          await movedTarget.exists() &&
+          !await target.exists()) {
+        await movedTarget.rename(target.path);
+      }
+    } catch (_) {}
+    try {
+      if (movedEntry != null &&
+          await movedEntry.exists() &&
+          !await entry.exists()) {
+        await movedEntry.rename(entry.path);
+      }
+    } catch (_) {}
+    AppLog.w('update', '同步入口启动文件失败（将退回更新目录启动，不影响升级）：$e');
+    return null;
+  }
+}
 
 /// 语义化版本比较（只比较数字段；`v1.2.0` 与 `1.2.0` 等价，缺位按 0 处理）。
 /// 返回 <0 表示 a 更旧，0 相等，>0 表示 a 更新。
@@ -422,17 +512,36 @@ class Updater {
       throw UpdateException('更新目录不可写：${launcher.parent.path}');
     }
 
-    // 3) 保存窗口状态与日志，启动新版单文件启动器，等待旧进程退出后由它完成解压与重启。
+    // 3) 把新单文件 exe 同步替换到用户原来的入口位置（桌面 / 自定义路径），
+    //    这样桌面 exe 不会停留在旧版，也避免下次双击旧 exe 把运行版本拉回去。
+    var launchPath = launcher.path;
+    final entryPath = Platform.environment[kLauncherExeEnv]?.trim();
+    if (entryPath != null && entryPath.isNotEmpty) {
+      final entry = File(entryPath);
+      if (entry.path.toLowerCase() != launcher.path.toLowerCase() &&
+          await entry.exists()) {
+        final synced = await syncPortableLauncherFile(
+          downloaded: launcher,
+          entryPath: entryPath,
+          info: info,
+        );
+        if (synced != null) {
+          launchPath = synced;
+        }
+      }
+    }
+
+    // 4) 保存窗口状态与日志，启动新版单文件启动器，等待旧进程退出后由它完成解压与重启。
     try {
       await WindowMemory.saveNow();
     } catch (_) {}
     AppLog.i(
       'update',
-      '准备安装 v${info.version}：启动新版单文件程序 ${launcher.path}'
+      '准备安装 v${info.version}：启动新版单文件程序 $launchPath'
       '（等待当前进程 $pid 退出后解压到 LocalAppData）',
     );
     await Process.start(
-      launcher.path,
+      launchPath,
       windowsUpdateArgs(pid),
       mode: ProcessStartMode.detached,
     );

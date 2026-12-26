@@ -1,6 +1,6 @@
 # TV King（Flutter 双端客户端 · 个人自用）
 
-Flutter 单代码库，当前进度：**I10 完成**（Windows 单文件免安装 exe + Android，同一套代码；两个平台的发布包均由 GitHub Actions 构建，本地不打包；Windows 只下载一个 exe，首次启动自动释放到 LocalAppData；软件内可一键升级；站点支持「智能直连 / 系统代理自动回退」并内置网络诊断）。
+Flutter 单代码库，当前进度：**I11 完成**（Windows 单文件免安装 exe + Android，同一套代码；两个平台的发布包均由 GitHub Actions 构建，本地不打包；Windows 只下载一个 exe，首次启动自动释放到 LocalAppData；软件内可一键升级并同步替换桌面入口 exe；站点支持「智能直连 / 系统代理自动回退」并内置网络诊断）。
 
 ## 已有功能（I1）
 
@@ -135,15 +135,35 @@ Flutter 单代码库，当前进度：**I10 完成**（Windows 单文件免安�
 - 单测新增 `test/i10_network_test.dart` 16 条（代理串规范化、模式解析与持久化、尝试顺序、本地假代理/假站点：直连成功不碰代理、直连失败自动回退、强制直连不回退、503 不换线路、代理优先失败回退直连、失败文案、6 种诊断结论）；`flutter analyze` 无问题，`flutter test` 共 66 条全过
 - **已知限制**：站点只对国内 IP 开放。若代理客户端开启的是 **TUN / 全局模式**（无系统代理端口或代理出口为境外 IP），系统层会接管所有流量，软件无法绕过；此时请在代理客户端把 `103.51.147.112` 及播放域名设为直连规则，或改用非全局的系统代理模式。运行「网络诊断」可看到直连出口与代理出口的实际 IP
 
+## I11 新增（软件内更新同步替换桌面入口 exe）
+
+- 版本 `1.5.1+11`；修复「软件内更新后桌面 exe 仍是旧版、双击桌面旧 exe 会把运行版本拉回旧版并清理新版目录」的问题
+- **入口路径传递**：单文件启动器启动内层 `kekys.exe` 时通过环境变量 `TVKING_LAUNCHER_EXE` 传入用户实际双击的入口 exe 完整路径（桌面 / 任意目录 / 自定义文件名均可）
+- **软件内更新同步入口 exe**（`lib/core/updater.dart`）
+  - `applyWindowsUpdate` 下载并校验新版单文件 exe 后，若入口路径已知且存在，调用 `syncPortableLauncherFile` 把新版 exe 复制到入口所在目录并原子替换：
+    - 默认版本命名 `TVKing-win-x64-v*.exe` → 改名替换为新资产名（如 `TVKing-win-x64-v1.4.0.exe` → `TVKing-win-x64-v1.5.1.exe`），旧文件删除
+    - 自定义文件名（如 `我的电视.exe`）→ 保留原名，只把内容更新为新版
+    - 替换前先写临时文件并校验 PE 头与体积；失败自动回滚原文件，并退回从更新目录启动（不影响升级本身）
+  - 更新完成后启动桌面上的新版 exe（带 `--update --wait-pid`），后续启动与更新都以桌面新版为入口
+- **兼容旧版直接升级**（`windows/launcher/TVKingLauncher.cs`）
+  - v1.4.0 / v1.5.0 的旧更新器从 `%APPDATA%\kekys\updates\` 拉起新版 exe 时，新启动器检测到自己位于 updates 目录且带 `--update`，会在系统桌面查找旧版 `TVKing-win-x64-v*.exe`（用 `ProductName=TV King` 与文件版本双重校验）：
+    - 只有一个旧版候选时直接替换为当前版本；多个旧版时按旧进程版本目录（`versions\<版本>\kekys.exe`）精确匹配唯一文件，匹配不到则跳过不误删
+    - 同步成功后把桌面新 exe 路径传给内层应用；同步失败/桌面无旧版则把临时 updates 路径置空，不影响启动
+  - 支持 `TVKING_SYNC_DESKTOP_DIR` 环境变量覆盖桌面目录（仅测试 / 绿色部署用）
+  - 启动器日志写入 `%LOCALAPPDATA%\TVKing\launcher.log`（同步结果与传入入口路径）
+- 单测新增 `test/i11_launcher_sync_test.dart` 8 条（默认命名改为新资产名、自定义名保留、默认文件替换、已存在目标覆盖、无效下载回滚、入口不存在、重复同步幂等）；`flutter analyze` 无问题，`flutter test` 共 74 条全过
+- 本地临时冒烟：用 csc 编译模拟 v1.4.0 桌面启动器与 v1.5.1 updates 启动器，验证 `--update` 时桌面旧 v1.4.0 被替换为 v1.5.1、旧文件删除、解压目录就绪、日志记录同步路径；另验证从桌面启动时内层应用收到正确的 `TVKING_LAUNCHER_EXE`
+- **升级说明**：v1.4.0/v1.5.0 用户本次点「下载并升级」后，只要旧 exe 仍以默认文件名放在桌面，桌面文件会自动变为 `TVKing-win-x64-v1.5.1.exe`；若旧 exe 改过名或放在其它目录，本次升级后请手动用新版 exe 替换一次（数据不受影响），从 v1.5.1 起后续更新都会自动同步原位置
+
 ## 发布流程（只走 GitHub）
 
-1. 修改 `pubspec.yaml` 的 `version`（如 `1.5.1+11`），同步 `lib/core/app_info.dart` 的 `kAppVersion` / `kAppBuild`
+1. 修改 `pubspec.yaml` 的 `version`（如 `1.5.2+12`），同步 `lib/core/app_info.dart` 的 `kAppVersion` / `kAppBuild`
 2. 本地只跑检查：`flutter analyze`、`flutter test`（本地不打包，Windows / Android 都不打）
 3. `git add -A && git commit -m "..." && git push origin main`
-4. 打标签并推送：`git tag -a v1.5.1 -m "TV King v1.5.1" && git push origin v1.5.1`
+4. 打标签并推送：`git tag -a v1.5.2 -m "TV King v1.5.2" && git push origin v1.5.2`
 5. 在 GitHub Actions 等「Windows & Android Release」跑完（`build-windows` → `build-android`），去 Releases 下载：
-   - Windows：`TVKing-win-x64-v1.5.1.exe`（单个 exe，双击运行）
-   - Android：`kekys-android-v1.5.1.apk`
+   - Windows：`TVKing-win-x64-v1.5.2.exe`（单个 exe，双击运行）
+   - Android：`kekys-android-v1.5.2.apk`
 6. Android 安装：手机允许「安装未知来源应用」后直接安装；同签名密钥下新版本可直接覆盖升级（不用卸载旧版）
 7. 已经装了旧版的设备**不用手动重新下载**：打开软件 → 右上角齿轮「设置与关于」→ 检查更新 →「下载并升级 / 下载并安装」（Windows 自动替换文件并重启；Android 调起系统安装器）
 
@@ -181,7 +201,7 @@ lib/
   ui/widgets/player_controls.dart  I8：播放页顶部悬浮圆角控制栏（宽屏两行 / 窄屏三行）
   assets/branding/           I8：TV King SVG 原图与 512px 品牌图标 PNG
 android/                     I6：Android 工程（只在 GitHub Actions 打包）
-windows/launcher/TVKingLauncher.cs  I9：Windows 单文件免安装版启动器（CI 用 csc.exe 编译，内嵌 app.zip）
+windows/launcher/TVKingLauncher.cs  I9/I11：Windows 单文件免安装版启动器（内嵌 app.zip；I11 传入入口路径、旧版升级时同步替换桌面旧启动器）
 tool/smoke.dart              主链路冒烟脚本（不启动 UI）
 tool/show_smoke.dart         I3：影视库筛选/翻页冒烟脚本
 test/site_parser_test.dart   解析器单元测试（5 条）
@@ -191,6 +211,7 @@ test/theme_test.dart         I6 单元测试（11 条：深浅色对比度 ≥4.
 test/i7_core_test.dart       I7/I9 单元测试（11 条：版本比较、Release 选包、大小格式化、主题设置持久化、单文件 exe 校验与升级参数）
 test/player_controls_test.dart  I8 控制栏 Widget 测试（4 条：圆角刻度、宽屏回调、窄屏不溢出、末集/全屏/无时长态）
 test/i10_network_test.dart   I10 单元测试（16 条：代理串规范化、线路模式、自动回退、503 不重试、代理优先回退、失败文案、持久化、6 种诊断结论）
+test/i11_launcher_sync_test.dart I11 入口 exe 同步测试（8 条：文件名策略、替换/覆盖/自定义名/回滚/幂等）
 .github/workflows/ci.yml               CI：analyze + test
 .github/workflows/windows-release.yml  Windows & Android 发布：tag 触发构建 + 单文件 exe / apk + GitHub Release
 ```
@@ -216,7 +237,7 @@ flutter pub get
 flutter run -d windows            # 调试运行（需要本地调试时用）
 dart run tool/smoke.dart          # 主链路冒烟（频道/搜索/详情/m3u8）
 dart run tool/show_smoke.dart     # 影视库筛选/翻页冒烟
-flutter test                      # 解析器 + 本地状态 + I5–I10 全量单测（66 条）
+flutter test                      # 解析器 + 本地状态 + I5–I11 全量单测（74 条）
 flutter analyze
 ```
 
