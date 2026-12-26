@@ -7,7 +7,9 @@ import '../core/app_log.dart';
 import '../core/app_paths.dart';
 import '../core/local_store.dart';
 import '../core/network_check.dart';
+import '../core/network_route.dart';
 import '../core/updater.dart';
+import 'network_diagnostics_dialog.dart';
 import 'theme.dart';
 
 /// 打开「设置与关于」对话框：外观主题切换（跟随系统 / 浅色 / 深色）+ 应用内升级 + 关于信息。
@@ -58,6 +60,8 @@ class _SettingsDialogState extends State<_SettingsDialog> {
   String _status = '';
   int _received = 0;
   int _total = 0;
+  String? _proxy;
+  bool _proxyLoaded = false;
 
   @override
   void initState() {
@@ -68,6 +72,25 @@ class _SettingsDialogState extends State<_SettingsDialog> {
     } else {
       _status = '发现新版本，可直接在应用内升级。';
     }
+    _refreshProxy();
+  }
+
+  Future<void> _refreshProxy() async {
+    final proxy = await SystemProxyDetector.detect(force: true);
+    if (!mounted) return;
+    setState(() {
+      _proxy = proxy;
+      _proxyLoaded = true;
+    });
+  }
+
+  void _selectRouteMode(SiteRouteMode mode) {
+    if (widget.store.siteRouteMode == mode) return;
+    // 线路模式变化后清空上一次的出口选择，下一次站点请求会按新模式重新判定。
+    SiteNetwork.setActiveProxy(null);
+    widget.store.setSiteRouteMode(mode);
+    setState(() {});
+    _refreshProxy();
   }
 
   Future<void> _checkUpdate() async {
@@ -217,8 +240,9 @@ class _SettingsDialogState extends State<_SettingsDialog> {
                   spacing: 8,
                   runSpacing: 8,
                   children: [
-                    _ThemeChoice(
+                    _ChoiceChip(
                       label: '跟随系统',
+                      semanticsLabel: '主题：跟随系统',
                       icon: Icons.brightness_auto_rounded,
                       selected: widget.store.themeMode == LocalStore.themeSystem,
                       onTap: () {
@@ -227,8 +251,9 @@ class _SettingsDialogState extends State<_SettingsDialog> {
                         );
                       },
                     ),
-                    _ThemeChoice(
+                    _ChoiceChip(
                       label: '浅色',
+                      semanticsLabel: '主题：浅色',
                       icon: Icons.light_mode_rounded,
                       selected: widget.store.themeMode == LocalStore.themeLight,
                       onTap: () {
@@ -237,8 +262,9 @@ class _SettingsDialogState extends State<_SettingsDialog> {
                         );
                       },
                     ),
-                    _ThemeChoice(
+                    _ChoiceChip(
                       label: '深色',
+                      semanticsLabel: '主题：深色',
                       icon: Icons.dark_mode_rounded,
                       selected: widget.store.themeMode == LocalStore.themeDark,
                       onTap: () {
@@ -250,6 +276,80 @@ class _SettingsDialogState extends State<_SettingsDialog> {
                   ],
                 ),
                 const SizedBox(height: 18),
+                Divider(height: 1, color: c.divider),
+                const SizedBox(height: 14),
+
+                // ---------------- 网络与代理（I10） ----------------
+                _SectionLabel('网络与代理', style: labelStyle),
+                const SizedBox(height: 6),
+                Text(
+                  '站点仅对国内 IP 开放。智能模式优先直连；直连失败且系统代理已开启时，自动改走系统代理，海报与播放器同步跟随。',
+                  style: t.bodySmall?.copyWith(
+                    color: c.textSecondary,
+                    height: 1.5,
+                  ),
+                ),
+                const SizedBox(height: 10),
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 8,
+                  children: [
+                    for (final mode in SiteRouteMode.values)
+                      _ChoiceChip(
+                        label: mode.label,
+                        semanticsLabel: '线路模式：${mode.label}，${mode.description}',
+                        icon: switch (mode) {
+                          SiteRouteMode.auto => Icons.auto_awesome_rounded,
+                          SiteRouteMode.direct => Icons.lan_outlined,
+                          SiteRouteMode.systemProxy => Icons.swap_horiz_rounded,
+                        },
+                        selected: widget.store.siteRouteMode == mode,
+                        onTap: () => _selectRouteMode(mode),
+                      ),
+                  ],
+                ),
+                const SizedBox(height: 8),
+                Wrap(
+                  spacing: 4,
+                  runSpacing: 2,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  children: [
+                    Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Icon(
+                          _proxy == null
+                              ? Icons.wifi_tethering_off_rounded
+                              : Icons.wifi_tethering_rounded,
+                          size: 16,
+                          color: c.textTertiary,
+                        ),
+                        const SizedBox(width: 6),
+                        Text(
+                          !_proxyLoaded
+                              ? '正在读取系统代理…'
+                              : (_proxy == null
+                                    ? '系统代理：未检测到'
+                                    : '系统代理：$_proxy'),
+                          style: t.bodySmall?.copyWith(
+                            color: c.textSecondary,
+                            fontSize: compact ? 13 : 12.5,
+                          ),
+                        ),
+                      ],
+                    ),
+                    TextButton.icon(
+                      onPressed: () {
+                        showNetworkDiagnosticsDialog(context).whenComplete(() {
+                          if (mounted) _refreshProxy();
+                        });
+                      },
+                      icon: const Icon(Icons.travel_explore_rounded, size: 16),
+                      label: const Text('网络诊断'),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 14),
                 Divider(height: 1, color: c.divider),
                 const SizedBox(height: 14),
 
@@ -439,7 +539,7 @@ class _SettingsDialogState extends State<_SettingsDialog> {
                           ),
                           const SizedBox(height: 3),
                           Text(
-                            '$platformText · 国内 IP 直连 · 仅供个人学习与自用',
+                            '$platformText · 智能直连 / 代理兼容 · 仅供个人学习与自用',
                             style: t.bodySmall?.copyWith(
                               color: c.textSecondary,
                             ),
@@ -450,7 +550,7 @@ class _SettingsDialogState extends State<_SettingsDialog> {
                   ],
                 ),
                 const SizedBox(height: 12),
-                Text('出口 IP', style: labelStyle),
+                Text('出口 IP（直连）', style: labelStyle),
                 SelectableText(egressText, style: valueStyle),
                 const SizedBox(height: 8),
                 Text('数据目录（收藏 / 历史 / 设置）', style: labelStyle),
@@ -534,15 +634,17 @@ class _SectionLabel extends StatelessWidget {
   }
 }
 
-class _ThemeChoice extends StatelessWidget {
-  const _ThemeChoice({
+class _ChoiceChip extends StatelessWidget {
+  const _ChoiceChip({
     required this.label,
+    required this.semanticsLabel,
     required this.icon,
     required this.selected,
     required this.onTap,
   });
 
   final String label;
+  final String semanticsLabel;
   final IconData icon;
   final bool selected;
   final VoidCallback onTap;
@@ -555,7 +657,7 @@ class _ThemeChoice extends StatelessWidget {
     return Semantics(
       button: true,
       selected: selected,
-      label: '主题：$label',
+      label: semanticsLabel,
       child: InkWell(
         borderRadius: BorderRadius.circular(KekysSpace.radiusControl),
         onTap: onTap,

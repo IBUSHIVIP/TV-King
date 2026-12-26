@@ -86,7 +86,7 @@ EgressStatus classifyRegions(List<String> regions) {
   return EgressStatus.domestic;
 }
 
-EgressInfo _evaluate(IpLocation loc) {
+EgressInfo _evaluate(IpLocation loc, {bool viaProxy = false}) {
   final label = loc.locationLabel;
   final status = classifyRegions(loc.regions);
   if (status == EgressStatus.domestic) {
@@ -94,22 +94,23 @@ EgressInfo _evaluate(IpLocation loc) {
       status: EgressStatus.domestic,
       ip: loc.ip,
       location: label,
-      message: '出口 IP ${loc.ip}（$label），国内直连正常。',
+      message: '${viaProxy ? '系统代理出口 IP' : '出口 IP'} ${loc.ip}（$label），国内线路正常。',
     );
   }
   return EgressInfo(
     status: EgressStatus.foreign,
     ip: loc.ip,
     location: label,
-    message:
-        '检测到当前出口 IP 位于「$label」，站点仅对国内 IP 开放。请关闭代理 / 梯子（含 TUN 模式）后点「重新检测」。',
+    message: viaProxy
+        ? '系统代理出口 IP 位于「$label」。站点仅对国内 IP 开放：请把本站加入代理直连规则，或切换到可走国内出口的线路 / 关闭代理。'
+        : '检测到直连出口 IP 位于「$label」，站点仅对国内 IP 开放。若正在使用代理或 TUN，TV King 会自动尝试直连或改走系统代理；若仍无法加载，请把本站加入代理直连规则，或到「设置与关于 → 网络与代理」运行诊断。',
   );
 }
 
-/// 启动时的出口 IP 自检。
+/// 出口 IP 自检与网络诊断基础探测。
 ///
-/// 硬约束：站点只对国内 IP 开放，且客户端所有请求都必须直连（不走系统代理）。
-/// 这里用独立的直连 HttpClient 访问 ipip.net：返回境外 IP 时由首页给出明确提示。
+/// 站点只对国内 IP 开放：这里用独立 HttpClient 访问 ipip.net，返回境外 IP 时
+/// 由首页给出提示；[proxy] 为空时直连，非空时用于检测系统代理出口归属。
 class NetworkCheck {
   NetworkCheck._();
 
@@ -121,15 +122,20 @@ class NetworkCheck {
     status: EgressStatus.unknown,
     ip: '',
     location: '',
-    message: '出口 IP 自检未完成（检测服务不可达）。如页面加载失败，请确认已关闭代理 / 梯子后重试。',
+    message: '出口 IP 自检未完成（检测服务不可达）。如页面加载失败，请到「设置与关于 → 网络与代理」运行诊断。',
   );
 
+  /// 检测出口 IP 归属；[proxy] 为 null 时直连（`DIRECT`），
+  /// 否则经 `host:port` 系统代理访问（用于网络诊断的代理出口检测）。
   static Future<EgressInfo> checkEgressIp({
     Duration timeout = const Duration(seconds: 8),
+    String? proxy,
   }) async {
     final client = HttpClient()
       ..connectionTimeout = timeout
-      ..findProxy = ((uri) => 'DIRECT');
+      ..findProxy = proxy == null
+          ? ((uri) => 'DIRECT')
+          : ((uri) => 'PROXY $proxy');
 
     Future<String?> fetch(String url) async {
       try {
@@ -148,12 +154,12 @@ class NetworkCheck {
       final text = await fetch('https://myip.ipip.net/');
       if (text != null) {
         final loc = parseIpipText(text);
-        if (loc != null) return _evaluate(loc);
+        if (loc != null) return _evaluate(loc, viaProxy: proxy != null);
       }
       final json = await fetch('https://myip.ipip.net/json');
       if (json != null) {
         final loc = parseIpipJson(json);
-        if (loc != null) return _evaluate(loc);
+        if (loc != null) return _evaluate(loc, viaProxy: proxy != null);
       }
       return unknownResult;
     } finally {

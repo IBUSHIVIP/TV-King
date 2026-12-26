@@ -6,6 +6,7 @@ import 'package:flutter/foundation.dart' show ChangeNotifier;
 
 import 'app_log.dart';
 import 'app_paths.dart';
+import 'network_route.dart';
 
 /// 本地持久化（数据目录下 `state.json`，Windows 位于 `%APPDATA%\kekys\state.json`，
 /// Android 位于应用私有目录 `files/state.json`）：
@@ -13,7 +14,8 @@ import 'app_paths.dart';
 /// - `history`：每部片上次播放到的线路 / 集数 / 进度（用于续播、观看历史列表）
 /// - `favorites`：收藏的影片（I4）
 /// - `searchHistory`：搜索历史（I3）
-/// - `settings`：音量、倍速、主题外观（I7：system / light / dark）
+/// - `settings`：音量、倍速、主题外观（I7：system / light / dark）、
+///   站点线路模式（I10：auto / direct / systemProxy）
 ///
 /// 主题外观变化时 `notifyListeners()`，`KekysApp` 监听后立即切换整站主题。
 class LocalStore extends ChangeNotifier {
@@ -324,6 +326,21 @@ class LocalStore extends ChangeNotifier {
     }
     if (themeMode == mode) return;
     _settings['themeMode'] = mode;
+    _scheduleSave();
+    notifyListeners();
+  }
+
+  // ---------------------------------------------------------------------------
+  // 站点线路模式（I10）：auto 智能 / direct 始终直连 / systemProxy 系统代理优先
+  // ---------------------------------------------------------------------------
+
+  SiteRouteMode get siteRouteMode =>
+      SiteRouteModeLabels.parse(_settings['siteRouteMode'] as String?);
+
+  /// 设置站点线路模式；下次站点请求开始生效（不重建整个应用）。
+  void setSiteRouteMode(SiteRouteMode mode) {
+    if (siteRouteMode == mode) return;
+    _settings['siteRouteMode'] = mode.name;
     _scheduleSave();
     notifyListeners();
   }

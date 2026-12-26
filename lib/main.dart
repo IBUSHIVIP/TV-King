@@ -9,18 +9,19 @@ import 'core/app_info.dart';
 import 'core/app_log.dart';
 import 'core/app_paths.dart';
 import 'core/local_store.dart';
+import 'core/network_route.dart';
 import 'core/updater.dart';
 import 'core/window_memory.dart';
 
-/// 全局 HTTP 覆盖：海报等 `Image.network` 也走直连并跳过证书校验，
-/// 避免资源域证书问题导致图片加载失败。
+/// 全局 HTTP 覆盖：海报等 `Image.network` 也跟随站点当前线路（直连 / 系统代理）
+/// 并跳过证书校验，避免资源域证书问题导致图片加载失败。
 class _AppHttpOverrides extends HttpOverrides {
   @override
   HttpClient createHttpClient(SecurityContext? context) {
     return super.createHttpClient(context)
       ..connectionTimeout = const Duration(seconds: 20)
       ..badCertificateCallback = ((certificate, host, port) => true)
-      ..findProxy = ((uri) => 'DIRECT');
+      ..findProxy = SiteNetwork.findProxyFor;
   }
 }
 

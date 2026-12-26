@@ -9,6 +9,7 @@ import 'package:media_kit_video/media_kit_video.dart';
 import '../core/app_log.dart';
 import '../core/local_store.dart';
 import '../core/models.dart';
+import '../core/network_route.dart';
 import '../core/window_memory.dart';
 import '../core/window_theme.dart';
 import '../data/site_repository.dart';
@@ -168,6 +169,22 @@ class _PlayerPageState extends State<PlayerPage> {
       if (done) _onCompleted();
     }));
     return player;
+  }
+
+  /// 把当前站点出口同步给 libmpv：`http-proxy` 为空字符串表示直连。
+  Future<void> _syncPlayerProxy(Player player) async {
+    final platform = player.platform;
+    if (platform is! NativePlayer) return;
+    final proxyUrl = SiteNetwork.activeProxyUrl ?? '';
+    try {
+      await platform.setProperty('http-proxy', proxyUrl);
+      AppLog.i(
+        'player',
+        '播放线路：${proxyUrl.isEmpty ? '直连' : '系统代理（$proxyUrl）'}',
+      );
+    } catch (e) {
+      AppLog.w('player', '设置播放器 http-proxy 失败: $e');
+    }
   }
 
   void _onPosition(Duration p) {
@@ -378,6 +395,10 @@ class _PlayerPageState extends State<PlayerPage> {
     try {
       await player.stop().timeout(const Duration(seconds: 3), onTimeout: () {});
     } catch (_) {}
+    if (!mounted || session != _session) return;
+    // I10：播放器（libmpv）跟随站点当前线路。默认直连；自动回退到系统代理时，
+    // HLS 清单与分片也经同一代理，避免直连被 TUN / 系统代理环境拦截。
+    await _syncPlayerProxy(player);
     if (!mounted || session != _session) return;
 
     final started = Completer<bool>();

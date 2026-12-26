@@ -6,10 +6,12 @@ import '../core/app_log.dart';
 import '../core/local_store.dart';
 import '../core/models.dart';
 import '../core/network_check.dart';
+import '../core/site_client.dart';
 import '../core/updater.dart';
 import '../data/site_repository.dart';
 import 'detail_page.dart';
 import 'library_page.dart';
+import 'network_diagnostics_dialog.dart';
 import 'settings_dialog.dart';
 import 'show_page.dart';
 import 'theme.dart';
@@ -25,7 +27,9 @@ class HomePage extends StatefulWidget {
 }
 
 class _HomePageState extends State<HomePage> {
-  final SiteRepository _repo = SiteRepository();
+  late final SiteRepository _repo = SiteRepository(
+    client: SiteClient(routeMode: () => widget.store.siteRouteMode),
+  );
   final TextEditingController _searchController = TextEditingController();
   final ScrollController _scrollController = ScrollController();
   final Map<int, List<VideoCard>> _channelCache = {};
@@ -232,10 +236,11 @@ class _HomePageState extends State<HomePage> {
     }
   }
 
-  /// I7：「设置与关于」——外观主题切换、应用内升级、关于信息。
+  /// I7：「设置与关于」——外观主题切换、应用内升级、关于信息；I10 增加网络与代理。
   void _openSettings({UpdateInfo? initialUpdate}) {
     FocusScope.of(context).unfocus();
     _settingsOpen = true;
+    final routeModeBefore = widget.store.siteRouteMode;
     showKekysSettingsDialog(
       context,
       store: widget.store,
@@ -247,6 +252,18 @@ class _HomePageState extends State<HomePage> {
       },
     ).whenComplete(() {
       _settingsOpen = false;
+      if (!mounted) return;
+      // 改了线路模式：立即按新模式重试当前页面并重新自检出口 IP。
+      if (widget.store.siteRouteMode != routeModeBefore) {
+        setState(() => _checkingIp = true);
+        _checkEgress();
+        if (_showSearch) {
+          _runSearch(_keyword);
+        } else {
+          _channelCache.remove(_channelId);
+          _loadChannel(_channelId);
+        }
+      }
     });
   }
 
@@ -577,6 +594,11 @@ class _HomePageState extends State<HomePage> {
             _loadChannel(_channelId);
           }
         },
+        extra: OutlinedButton.icon(
+          onPressed: () => showNetworkDiagnosticsDialog(context),
+          icon: const Icon(Icons.travel_explore_rounded, size: 18),
+          label: const Text('网络诊断'),
+        ),
       );
     }
     if (_cards.isEmpty) {

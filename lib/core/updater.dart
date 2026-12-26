@@ -8,6 +8,7 @@ import 'package:path_provider/path_provider.dart';
 import 'app_info.dart';
 import 'app_log.dart';
 import 'app_paths.dart';
+import 'network_route.dart';
 import 'window_memory.dart';
 
 /// 应用内升级（I7/I9）：检查 GitHub 最新 Release → 下载对应平台产物 →
@@ -246,57 +247,8 @@ class Updater {
   }
 
   /// 尝试读取 Windows 系统代理（Internet Settings）。非 Windows 或未开启返回 null。
-  static Future<String?> detectSystemProxy() async {
-    if (!Platform.isWindows) return null;
-    try {
-      final enable = await Process.run('reg', [
-        'query',
-        r'HKCU\Software\Microsoft\Windows\CurrentVersion\Internet Settings',
-        '/v',
-        'ProxyEnable',
-      ]);
-      final enableOut = '${enable.stdout}';
-      if (!RegExp(
-        r'ProxyEnable\s+REG_DWORD\s+0x0*1',
-        caseSensitive: false,
-      ).hasMatch(enableOut)) {
-        return null;
-      }
-      final server = await Process.run('reg', [
-        'query',
-        r'HKCU\Software\Microsoft\Windows\CurrentVersion\Internet Settings',
-        '/v',
-        'ProxyServer',
-      ]);
-      final serverOut = '${server.stdout}';
-      final m = RegExp(r'ProxyServer\s+REG_SZ\s+(.+)').firstMatch(serverOut);
-      var value = m?.group(1)?.trim() ?? '';
-      if (value.isEmpty) return null;
-      if (value.contains('=')) {
-        String? picked;
-        for (final part in value.split(';')) {
-          final idx = part.indexOf('=');
-          if (idx <= 0) continue;
-          final scheme = part.substring(0, idx).trim().toLowerCase();
-          final addr = part.substring(idx + 1).trim();
-          if (addr.isEmpty) continue;
-          if (scheme == 'https') {
-            picked = addr;
-            break;
-          }
-          if (scheme == 'http') picked ??= addr;
-        }
-        value = picked ?? '';
-      }
-      value = value.replaceFirst(RegExp(r'^[a-zA-Z]+://'), '').trim();
-      // 去掉尾部路径（部分代理配置形如 127.0.0.1:12450/）
-      final slash = value.indexOf('/');
-      if (slash >= 0) value = value.substring(0, slash);
-      return value.isEmpty ? null : value;
-    } catch (_) {
-      return null;
-    }
-  }
+  static Future<String?> detectSystemProxy() =>
+      SystemProxyDetector.detect(force: true);
 
   /// 检查最新版本：有新版本返回 [UpdateInfo]，已是最新返回 null；网络/解析失败抛 [UpdateException]。
   static Future<UpdateInfo?> checkForUpdate({String? platform}) async {
